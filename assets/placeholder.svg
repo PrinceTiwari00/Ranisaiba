@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Editable image placeholder">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#eef2e9"/>
-      <stop offset="1" stop-color="#dfe8dc"/>
+      <stop offset="0" stop-color="#f8eee2"/>
+      <stop offset="1" stop-color="#ead7c5"/>
     </linearGradient>
     <linearGradient id="leaf" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#799b82"/>
-      <stop offset="1" stop-color="#214b40"/>
+      <stop offset="0" stop-color="#a65b68"/>
+      <stop offset="1" stop-color="#6f1d2c"/>
     </linearGradient>
   </defs>
   <rect width="1200" height="900" fill="url(#bg)"/>
-  <circle cx="950" cy="160" r="230" fill="#f7f5ef" opacity=".65"/>
-  <circle cx="170" cy="790" r="270" fill="#c96f52" opacity=".08"/>
-  <path d="M600 710C590 500 610 300 760 150" fill="none" stroke="#214b40" stroke-width="18" stroke-linecap="round" opacity=".7"/>
+  <circle cx="950" cy="160" r="230" fill="#f3e4d1" opacity=".65"/>
+  <circle cx="170" cy="790" r="270" fill="#8e2f45" opacity=".08"/>
+  <path d="M600 710C590 500 610 300 760 150" fill="none" stroke="#6f1d2c" stroke-width="18" stroke-linecap="round" opacity=".7"/>
   <path d="M665 405C490 390 420 270 450 170c150-5 255 80 215 235Z" fill="url(#leaf)" opacity=".85"/>
-  <path d="M625 535c145-35 240-145 220-275-145 5-235 105-220 275Z" fill="#799b82" opacity=".8"/>
-  <path d="M580 635c-125-20-210-105-205-220 125 5 210 85 205 220Z" fill="#214b40" opacity=".65"/>
-  <path d="M655 390c-85-65-120-145-105-215M640 520c90-65 140-140 150-220M565 625c-75-45-125-105-140-170" fill="none" stroke="#eef2e9" stroke-width="8" stroke-linecap="round" opacity=".65"/>
+  <path d="M625 535c145-35 240-145 220-275-145 5-235 105-220 275Z" fill="#a65b68" opacity=".8"/>
+  <path d="M580 635c-125-20-210-105-205-220 125 5 210 85 205 220Z" fill="#6f1d2c" opacity=".65"/>
+  <path d="M655 390c-85-65-120-145-105-215M640 520c90-65 140-140 150-220M565 625c-75-45-125-105-140-170" fill="none" stroke="#f8eee2" stroke-width="8" stroke-linecap="round" opacity=".65"/>
 </svg>
