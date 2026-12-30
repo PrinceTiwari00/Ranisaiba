@@ -19,6 +19,13 @@
     }
   };
 
+  const DEFAULT_SETTINGS = {
+    currency: STORE_CONFIG.baseCurrency,
+    taxRate: STORE_CONFIG.taxRate,
+    shippingFee: STORE_CONFIG.shippingFee,
+    freeShippingThreshold: STORE_CONFIG.freeShippingThreshold
+  };
+
   /* These are editable brand defaults, not sample catalog or transaction data. */
   const DEFAULT_CONTENT = {
     brandName: "Ranisaiba",
@@ -296,7 +303,8 @@
   }
 
   /* Shared by the storefront and new orders. Amounts stay in base currency. */
-  function calculateTotals(items, coupons, couponCode) {
+  function calculateTotals(items, coupons, couponCode, settings) {
+    const config = { ...STORE_CONFIG, ...(settings || {}) };
     const subtotal = roundMoney((items || []).reduce(function (sum, item) {
       return sum + (Number(item.unitPrice) || 0) * (Number(item.quantity) || 0);
     }, 0));
@@ -309,15 +317,16 @@
         : Number(coupon.discountValue);
       discount = Math.min(roundMoney(discount), subtotal);
     }
-    const shippingFee = subtotal === 0 || subtotal - discount >= STORE_CONFIG.freeShippingThreshold
+    const shippingFee = subtotal === 0 || subtotal - discount >= config.freeShippingThreshold
       ? 0
-      : STORE_CONFIG.shippingFee;
-    const tax = roundMoney((subtotal - discount) * STORE_CONFIG.taxRate);
+      : config.shippingFee;
+    const tax = roundMoney((subtotal - discount) * config.taxRate);
     return {
       subtotal: subtotal,
       discount: discount,
       shippingFee: shippingFee,
       tax: tax,
+      taxRate: config.taxRate,
       total: roundMoney(subtotal - discount + shippingFee + tax)
     };
   }
@@ -341,6 +350,8 @@
       accountTab: "profile",
       selectedMessageId: "",
       storeLimit: 8,
+      currency: STORE_CONFIG.baseCurrency,
+      settings: clone(DEFAULT_SETTINGS),
       siteContent: clone(DEFAULT_CONTENT)
     };
   }
@@ -348,6 +359,7 @@
   window.RanisaibaData = {
     STORE_CONFIG: STORE_CONFIG,
     DEFAULT_CONTENT: DEFAULT_CONTENT,
+    DEFAULT_SETTINGS: DEFAULT_SETTINGS,
     CLOTHING_CATEGORIES: CLOTHING_CATEGORIES,
     CLOTHING_PRODUCTS: CLOTHING_PRODUCTS,
     clone: clone,
