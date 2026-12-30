@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#214b40" />
+    <meta
+      name="description"
+      content="Ranisaiba — thoughtfully chosen clothing for everyday living. Shop women's, men's, kids' and unisex styles."
+    />
+    <title>Ranisaiba — considered clothing for everyday living</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Serif+Display:ital@0;1&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div id="announcement" class="announcement"></div>
+    <header id="site-header" class="site-header"></header>
+    <main id="main-content" tabindex="-1">
+      <div id="app" class="app-shell">
+        <div class="container section skeleton-page" aria-label="Loading store">
+          <div class="skeleton skeleton-title"></div>
+          <div class="skeleton skeleton-text"></div>
+          <div class="skeleton-grid"><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div><div class="skeleton skeleton-card"></div></div>
+        </div>
+      </div>
+    </main>
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <div id="drawer-overlay" class="drawer-overlay" data-action="close-cart" aria-hidden="true"></div>
+    <aside id="cart-drawer" class="cart-drawer" aria-label="Shopping cart" aria-hidden="true"></aside>
+    <div id="modal-root"></div>
+    <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <noscript>
+      <div class="noscript-message">Please enable JavaScript to browse and shop the Ranisaiba store.</div>
+    </noscript>
+    <script src="./data.js" defer></script>
+    <script src="./app.js" defer></script>
+  </body>
+</html>
