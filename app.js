@@ -22,7 +22,7 @@
   let productQuantity = 1;
   let selectedGallery = 0;
   let currentProductSlug = "";
-  let selectedMessageId = state.selectedMessageId || "m-001";
+  let selectedMessageId = state.selectedMessageId || "";
 
   function loadState() {
     const initial = D.createInitialState();
@@ -31,14 +31,20 @@
       if (saved && typeof saved === "object") {
         hasLocalState = true;
         const merged = { ...initial, ...saved };
-        merged.products = Array.isArray(saved.products) ? saved.products : initial.products;
-        merged.orders = Array.isArray(saved.orders) ? saved.orders : initial.orders;
+        // Keep an existing catalog exactly as the admin left it, including an
+        // intentionally empty array. Demo products are only used for new or
+        // incomplete saved states, never to overwrite a cleared catalog.
+        merged.products = (Array.isArray(saved.products) ? saved.products : initial.products).map(normalizeProduct);
+        merged.categories = Array.isArray(saved.categories) ? saved.categories : initial.categories;
+        merged.version = 4;
+        merged.orders = (Array.isArray(saved.orders) ? saved.orders : initial.orders).map(normalizeOrder);
         merged.users = Array.isArray(saved.users) ? saved.users : initial.users;
         merged.coupons = Array.isArray(saved.coupons) ? saved.coupons : initial.coupons;
         merged.messages = Array.isArray(saved.messages) ? saved.messages : initial.messages;
         merged.reviews = Array.isArray(saved.reviews) ? saved.reviews : initial.reviews;
         merged.cart = Array.isArray(saved.cart) ? saved.cart : [];
         merged.wishlist = Array.isArray(saved.wishlist) ? saved.wishlist : [];
+        merged.contactTimes = Array.isArray(saved.contactTimes) ? saved.contactTimes : [];
         merged.storeFilters = saved.storeFilters || { category: "", min: "", max: "", inStock: false, rating: 0, sort: "featured" };
         merged.currency = CONFIG.currencies[saved.currency] ? saved.currency : CONFIG.baseCurrency;
         merged.siteContent = { ...initial.siteContent, ...(saved.siteContent || {}) };
@@ -50,6 +56,29 @@
     initial.currency = CONFIG.baseCurrency;
     initial.storeFilters = { category: "", min: "", max: "", inStock: false, rating: 0, sort: "featured" };
     return initial;
+  }
+
+  function normalizeProduct(product) {
+    const copy = { ...(product || {}) };
+    copy.images = Array.isArray(copy.images) ? copy.images.filter(Boolean) : [copy.image || 'assets/placeholder.svg'];
+    if (!copy.images.length) copy.images = ['assets/placeholder.svg'];
+    copy.variants = Array.isArray(copy.variants) && copy.variants.length ? copy.variants : ['Default'];
+    copy.variantAdjustments = copy.variantAdjustments && typeof copy.variantAdjustments === 'object' ? copy.variantAdjustments : {};
+    copy.specifications = copy.specifications && typeof copy.specifications === 'object' ? copy.specifications : {};
+    copy.price = Number(copy.price) || 0;
+    copy.stock = Number(copy.stock) || 0;
+    return copy;
+  }
+
+  function normalizeOrder(order) {
+    const copy = { ...(order || {}) };
+    copy.items = Array.isArray(copy.items) ? copy.items : [];
+    copy.shippingAddress = copy.shippingAddress && typeof copy.shippingAddress === 'object' ? copy.shippingAddress : {};
+    copy.statusHistory = Array.isArray(copy.statusHistory) ? copy.statusHistory : [];
+    copy.status = copy.status || 'PLACED';
+    copy.trackingId = copy.trackingId || copy.id || '';
+    ['subtotal', 'discount', 'shippingFee', 'tax', 'total'].forEach(function (key) { copy[key] = Number(copy[key]) || 0; });
+    return copy;
   }
 
   function saveState() {
@@ -65,7 +94,7 @@
         if (hasLocalState || !backup || typeof backup !== 'object' || !backup.siteContent) return;
         state.siteContent = { ...content(), ...backup.siteContent };
         if (Array.isArray(backup.categories)) state.categories = backup.categories;
-        if (Array.isArray(backup.products)) state.products = backup.products;
+        if (Array.isArray(backup.products)) state.products = backup.products.map(normalizeProduct);
         if (Array.isArray(backup.coupons)) state.coupons = backup.coupons;
         saveState();
         renderRoute(true);
@@ -211,6 +240,14 @@
     return D.roundMoney(Number(product.price) + adjustment);
   }
 
+  function reviewsForProduct(productId) {
+    return state.reviews.filter(function (review) { return review.productId === productId; });
+  }
+
+  function calculateAverageRating(reviews) {
+    return reviews.length ? reviews.reduce(function (sum, review) { return sum + (Number(review.rating) || 0); }, 0) / reviews.length : 0;
+  }
+
   function stockBadge(product) {
     if (product.stock <= 0) return '<span class="badge badge-out">Out of stock</span>';
     if (product.stock <= 5) return '<span class="badge badge-low">Only ' + product.stock + ' left</span>';
@@ -354,6 +391,8 @@
   function productCard(product) {
     const onSale = product.compareAtPrice && product.compareAtPrice > product.price;
     const wished = state.wishlist.includes(product.id);
+    const productReviews = reviewsForProduct(product.id);
+    const averageRating = calculateAverageRating(productReviews);
     return '<article class="product-card">' +
       '<div class="product-image-wrap">' +
         '<a href="#/product/' + encodeURIComponent(product.slug) + '" aria-label="View ' + escapeHtml(product.name) + '"><img class="product-image" src="' + escapeHtml(product.images[0]) + '" alt="' + escapeHtml(product.name) + '" loading="lazy" /></a>' +
@@ -364,7 +403,7 @@
       '<div class="product-info">' +
         '<p class="product-category">' + escapeHtml(product.category) + '</p>' +
         '<a class="product-title" href="#/product/' + encodeURIComponent(product.slug) + '">' + escapeHtml(product.name) + '</a>' +
-        '<div class="product-meta"><div class="product-price">' + formatMoney(product.price) + (onSale ? '<span class="compare-price">' + formatMoney(product.compareAtPrice) + '</span>' : '') + '</div>' + ratingStars(product.rating) + '</div>' +
+        '<div class="product-meta"><div class="product-price">' + formatMoney(product.price) + (onSale ? '<span class="compare-price">' + formatMoney(product.compareAtPrice) + '</span>' : '') + '</div>' + ratingStars(averageRating, productReviews.length) + '</div>' +
         stockNote(product) +
       '</div>' +
     '</article>';
@@ -436,7 +475,7 @@
     const route = parseRoute();
     const path = route.path;
     let html = '';
-    let title = 'Ranisaiba — considered goods for everyday living';
+    let title = 'Ranisaiba — considered clothing for everyday living';
     if (path === '/') { html = renderHome(); }
     else if (path === '/store') { html = renderStore(route.query); title = 'Shop the collection — Ranisaiba'; }
     else if (path.indexOf('/product/') === 0) {
@@ -522,7 +561,7 @@
       if (filters.min !== '' && price < Number(filters.min)) return false;
       if (filters.max !== '' && price > Number(filters.max)) return false;
       if (filters.inStock && product.stock <= 0) return false;
-      if (filters.rating && product.rating < Number(filters.rating)) return false;
+      if (filters.rating && calculateAverageRating(reviewsForProduct(product.id)) < Number(filters.rating)) return false;
       return true;
     });
     switch (filters.sort) {
@@ -566,25 +605,27 @@
     if (selectedGallery >= product.images.length) selectedGallery = 0;
     const selectedImage = product.images[selectedGallery] || product.images[0];
     const variant = product.variants[0];
-    const reviews = state.reviews.filter(function (review) { return review.productId === product.id; });
-    const average = reviews.length ? reviews.reduce(function (sum, review) { return sum + review.rating; }, 0) / reviews.length : product.rating;
+    const reviews = reviewsForProduct(product.id);
+    const average = calculateAverageRating(reviews);
+    const totalReviews = reviews.length;
     const related = getProducts().filter(function (item) { return item.category === product.category && item.id !== product.id && item.isActive !== false; }).slice(0, 3);
     const existingReview = getUser() && reviews.find(function (review) { return review.userId === getUser().id; });
-    const bars = [5, 4, 3, 2, 1].map(function (star) {
-      const count = reviews.filter(function (review) { return review.rating === star; }).length;
-      const percent = reviews.length ? Math.round(count / reviews.length * 100) : 0;
+    const counts = [5, 4, 3, 2, 1].map(function (star) { return reviews.filter(function (review) { return Number(review.rating) === star; }).length; });
+    const bars = [5, 4, 3, 2, 1].map(function (star, index) {
+      const count = counts[index];
+      const percent = totalReviews ? Math.round(count / totalReviews * 100) : 0;
       return '<div class="rating-bar"><span>' + star + ' ★</span><div class="bar-track"><div class="bar-fill" style="width:' + percent + '%"></div></div><span>' + count + '</span></div>';
     }).join('');
     return '<div class="container"><div class="breadcrumbs" style="padding-top:25px"><a href="#/">Home</a>' + icon('chevronRight') + '<a href="#/store">Store</a>' + icon('chevronRight') + '<span>' + escapeHtml(product.name) + '</span></div></div>' +
     '<section class="product-detail container"><div class="gallery"><div class="gallery-main"><img id="gallery-main-image" src="' + escapeHtml(selectedImage) + '" alt="' + escapeHtml(product.name) + '" /></div><div class="gallery-thumbs">' + product.images.map(function (image, index) { return '<button class="gallery-thumb ' + (index === selectedGallery ? 'active' : '') + '" type="button" data-action="gallery-thumb" data-index="' + index + '" data-image="' + escapeHtml(image) + '" aria-label="View image ' + (index + 1) + '"><img src="' + escapeHtml(image) + '" alt="" /></button>'; }).join('') + '</div></div>' +
-      '<div class="product-detail-info"><span class="eyebrow">' + escapeHtml(product.category) + '</span><h1>' + escapeHtml(product.name) + '</h1><div class="detail-rating">' + ratingStars(average, reviews.length || product.reviewCount) + '<a href="#reviews">Read reviews</a></div><div class="detail-price" id="detail-price">' + formatMoney(productPrice(product, variant)) + (product.compareAtPrice ? '<span class="compare-price">' + formatMoney(product.compareAtPrice) + '</span>' : '') + '</div><p class="detail-description">' + escapeHtml(product.shortDescription) + '</p><div class="detail-meta"><span>' + icon('package') + 'SKU: ' + escapeHtml(product.sku) + '</span><span>' + (product.stock > 0 ? icon('check') + 'In stock' : icon('x') + 'Out of stock') + '</span></div>' +
+      '<div class="product-detail-info"><span class="eyebrow">' + escapeHtml(product.category) + '</span><h1>' + escapeHtml(product.name) + '</h1><div class="detail-rating">' + ratingStars(average, totalReviews) + '<a href="#reviews">Read reviews</a></div><div class="detail-price" id="detail-price">' + formatMoney(productPrice(product, variant)) + (product.compareAtPrice ? '<span class="compare-price">' + formatMoney(product.compareAtPrice) + '</span>' : '') + '</div><p class="detail-description">' + escapeHtml(product.shortDescription) + '</p><div class="detail-meta"><span>' + icon('package') + 'SKU: ' + escapeHtml(product.sku) + '</span><span>' + (product.stock > 0 ? icon('check') + 'In stock' : icon('x') + 'Out of stock') + '</span></div>' +
         '<label class="variant-label" for="product-variant">Choose an option</label><select class="select variant-select" id="product-variant" data-product-variant data-product-id="' + product.id + '">' + product.variants.map(function (option) { return '<option value="' + escapeHtml(option) + '">' + escapeHtml(option) + '</option>'; }).join('') + '</select>' +
         '<div class="quantity-row"><span class="field-label">Quantity</span><div class="quantity-stepper"><button type="button" data-action="product-qty" data-delta="-1" aria-label="Decrease quantity">' + icon('minus') + '</button><span id="product-quantity">1</span><button type="button" data-action="product-qty" data-delta="1" aria-label="Increase quantity">' + icon('plus') + '</button></div><span class="small muted">Max ' + product.stock + '</span></div>' +
         '<div class="detail-actions"><button class="btn btn-primary" type="button" data-action="add-to-cart" data-id="' + product.id + '" ' + (product.stock <= 0 ? 'disabled' : '') + '>' + icon('bag') + (product.stock <= 0 ? 'Out of stock' : 'Add to cart') + '</button><button class="btn btn-secondary" type="button" data-action="buy-now" data-id="' + product.id + '" ' + (product.stock <= 0 ? 'disabled' : '') + '>Buy now</button><button class="icon-btn wishlist-button' + (state.wishlist.includes(product.id) ? ' active' : '') + '" style="position:static;flex-shrink:0;border:1px solid var(--line)" type="button" data-action="toggle-wishlist" data-id="' + product.id + '" aria-label="Toggle wishlist">' + icon('heart') + '</button></div>' +
         '<div class="detail-assurance"><span>' + icon('truck') + 'Free shipping over ' + formatMoney(CONFIG.freeShippingThreshold) + '</span><span>' + icon('refresh') + 'Easy returns</span><span>' + icon('shield') + 'Secure checkout</span></div>' +
         '<div class="specifications"><h3>The details</h3><table class="spec-table"><tbody>' + Object.keys(product.specifications || {}).map(function (key) { return '<tr><td>' + escapeHtml(key) + '</td><td>' + escapeHtml(product.specifications[key]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '</div></section>' +
-    '<section class="reviews-section container" id="reviews"><div class="section-heading"><div><span class="eyebrow">Community notes</span><h2>Reviews & ratings</h2></div></div><div class="review-summary"><div class="average-rating"><strong>' + Number(average).toFixed(1) + '</strong>' + ratingStars(average) + '<small>' + (reviews.length || product.reviewCount) + ' customer reviews</small></div><div class="rating-bars">' + bars + '</div></div>' +
+    '<section class="reviews-section container" id="reviews"><div class="section-heading"><div><span class="eyebrow">Community notes</span><h2>Reviews & ratings</h2></div></div><div class="review-summary"><div class="average-rating"><strong>' + Number(average).toFixed(1) + '</strong>' + ratingStars(average) + '<small>' + totalReviews + ' customer reviews</small></div><div class="rating-bars">' + bars + '</div></div>' +
       '<div class="review-list">' + (reviews.length ? reviews.map(function (review) { return '<article class="review-card"><div class="review-card-head"><div>' + ratingStars(review.rating) + '<strong style="margin-left:8px">' + escapeHtml(review.username) + '</strong></div><small>' + formatDate(review.createdAt) + '</small></div><p>' + escapeHtml(review.comment) + '</p></article>'; }).join('') : '<p class="muted">No written reviews yet. Be the first to share your experience.</p>') + '</div>' +
       (getUser() ? (existingReview ? '<div class="form-success">You have already reviewed this product. Thank you for sharing your experience.</div>' : '<form class="review-form" data-form="review" data-product-id="' + product.id + '"><h3>Share your experience</h3><div class="form-row"><div class="field"><label for="review-rating">Rating</label><select class="select" id="review-rating" name="rating"><option value="5">5 — Loved it</option><option value="4">4 — Really good</option><option value="3">3 — It was okay</option><option value="2">2 — Could be better</option><option value="1">1 — Not for me</option></select></div></div><div class="field"><label for="review-comment">Your review</label><textarea id="review-comment" name="comment" placeholder="What did you think?" required></textarea></div><button class="btn btn-primary" type="submit">Post review</button></form>') : '<div class="review-form"><h3>Have you tried this piece?</h3><p>Log in to leave a review and help other shoppers.</p><a class="btn btn-primary" href="#/login">Log in to review</a></div>') +
     '</section>' +
@@ -725,23 +766,29 @@
       { path: '/admin/coupons', label: 'Coupons', icon: 'tag' },
       { path: '/admin/users', label: 'Users', icon: 'users' }
     ];
-    return '<section class="admin-page container"><div class="admin-header"><div><span class="eyebrow">Ranisaiba admin</span><h1>' + (active === 'overview' ? 'Good morning, ' + escapeHtml(user.fullName.split(' ')[0]) : links.find(function (link) { return link.path === active; })?.label || 'Dashboard') + '</h1></div><div class="admin-actions"><a class="btn btn-secondary btn-sm" href="#/" target="_blank">View store ' + icon('arrowRight') + '</a><button class="btn btn-ghost btn-sm" type="button" data-action="logout">' + icon('logout') + 'Sign out</button></div></div><div class="admin-layout"><aside class="admin-sidebar">' + links.map(function (link) { return '<a class="' + (active === link.path ? 'active' : '') + '" href="#' + link.path + '">' + icon(link.icon) + '<span>' + link.label + '</span>' + (link.badge ? '<span class="unread-badge">' + link.badge + '</span>' : '') + '</a>'; }).join('') + '</aside><div class="admin-content">' + content + '</div></div></section>';
+    return '<section class="admin-page container"><div class="admin-header"><div><span class="eyebrow">Ranisaiba admin</span><h1>' + (active === '/admin' ? 'Good morning, ' + escapeHtml(user.fullName.split(' ')[0]) : links.find(function (link) { return link.path === active; })?.label || 'Dashboard') + '</h1></div><div class="admin-actions"><a class="btn btn-secondary btn-sm" href="#/" target="_blank">View store ' + icon('arrowRight') + '</a><button class="btn btn-ghost btn-sm" type="button" data-action="logout">' + icon('logout') + 'Sign out</button></div></div><div class="admin-layout"><aside class="admin-sidebar">' + links.map(function (link) { return '<a class="' + (active === link.path ? 'active' : '') + '" href="#' + link.path + '">' + icon(link.icon) + '<span>' + link.label + '</span>' + (link.badge ? '<span class="unread-badge">' + link.badge + '</span>' : '') + '</a>'; }).join('') + '</aside><div class="admin-content">' + content + '</div></div></section>';
   }
 
   function renderAdmin(path, query) {
-    if (path === '/admin' || path === '/admin/') return adminLayout(renderAdminOverview(), '/admin');
+    if (path === '/admin' || path === '/admin/') return adminLayout(renderAdminOverview(query), '/admin');
     if (path === '/admin/content') return adminLayout(renderAdminContent(), '/admin/content');
     if (path === '/admin/products') return adminLayout(renderAdminProducts(query), '/admin/products');
     if (path === '/admin/orders') return adminLayout(renderAdminOrders(query), '/admin/orders');
     if (path === '/admin/messages') return adminLayout(renderAdminMessages(query), '/admin/messages');
     if (path === '/admin/coupons') return adminLayout(renderAdminCoupons(), '/admin/coupons');
     if (path === '/admin/users') return adminLayout(renderAdminUsers(), '/admin/users');
-    return adminLayout(renderAdminOverview(), '/admin');
+    return adminLayout(renderAdminOverview(query), '/admin');
   }
 
   function imageEditor(name, label, value) {
-    const image = value || 'assets/placeholder.svg';
-    return '<div class="field"><label>' + escapeHtml(label) + '</label><div class="image-editor"><img data-image-preview="' + escapeHtml(name) + '" src="' + escapeHtml(image) + '" alt="Image preview" /><div><input class="input" name="' + escapeHtml(name) + '" value="' + escapeHtml(value || '') + '" placeholder="Image URL or uploaded data" /><label class="btn btn-secondary btn-sm image-upload">Upload image<input type="file" accept="image/*" data-image-upload data-target="' + escapeHtml(name) + '" hidden /></label><span class="field-hint">Paste a URL or choose an image from your device.</span></div></div></div>';
+    const gallery = Array.isArray(value);
+    const images = gallery ? value.filter(Boolean) : [];
+    const image = gallery ? (images[0] || 'assets/placeholder.svg') : (value || 'assets/placeholder.svg');
+    const rawValue = gallery ? images.join('\n') : (value || '');
+    const control = gallery
+      ? '<textarea class="input" name="' + escapeHtml(name) + '" data-image-gallery="true" placeholder="One image URL per line">' + escapeHtml(rawValue) + '</textarea>'
+      : '<input class="input" name="' + escapeHtml(name) + '" value="' + escapeHtml(rawValue) + '" placeholder="Image URL or uploaded data" />';
+    return '<div class="field"><label>' + escapeHtml(label) + '</label><div class="image-editor"><img data-image-preview="' + escapeHtml(name) + '" src="' + escapeHtml(image) + '" alt="Image preview" /><div>' + control + '<label class="btn btn-secondary btn-sm image-upload">Upload image<input type="file" accept="image/*" data-image-upload data-target="' + escapeHtml(name) + '" hidden /></label><span class="field-hint">' + (gallery ? 'Paste one image URL per line, or upload to replace the first image.' : 'Paste a URL or choose an image from your device.') + '</span></div></div></div>';
   }
 
   function renderAdminContent() {
@@ -759,7 +806,9 @@
     document.body.classList.add('modal-open');
   }
 
-  function renderAdminOverview() {
+  function renderAdminOverview(query) {
+    query = query || new URLSearchParams();
+    const range = query.get('range') === '30' ? 30 : 7;
     const orders = state.orders;
     const validOrders = orders.filter(function (order) { return order.status !== 'CANCELLED'; });
     const revenue = validOrders.reduce(function (sum, order) { return sum + Number(order.total || 0); }, 0);
@@ -768,11 +817,11 @@
     const unread = state.messages.filter(function (message) { return message.status === 'UNREAD'; }).length;
     const days = [];
     const today = new Date();
-    for (let index = 6; index >= 0; index--) {
+    for (let index = range - 1; index >= 0; index--) {
       const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - index);
       const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
       const value = validOrders.filter(function (order) { const created = new Date(order.createdAt); return created >= date && created < next; }).reduce(function (sum, order) { return sum + Number(order.total || 0); }, 0);
-      days.push({ label: new Intl.DateTimeFormat('en', { weekday: 'short' }).format(date), value: value });
+      days.push({ label: new Intl.DateTimeFormat('en', range === 30 ? { day: 'numeric', month: 'short' } : { weekday: 'short' }).format(date), value: value });
     }
     const max = Math.max.apply(null, days.map(function (day) { return day.value; }).concat([1]));
     const kpis = [
@@ -783,9 +832,9 @@
       { label: 'Unread messages', value: unread, icon: 'message' }
     ];
     return '<div class="kpi-grid">' + kpis.map(function (kpi) { return '<div class="kpi-card"><span class="kpi-icon">' + icon(kpi.icon) + '</span><strong>' + kpi.value + '</strong><span>' + kpi.label + '</span></div>'; }).join('') + '</div>' +
-      '<div class="admin-panel"><div class="admin-panel-head"><h2>Revenue · last 7 days</h2><span class="muted small">Base values shown in ' + escapeHtml(state.currency) + '</span></div><div class="chart">' + days.map(function (day) { return '<div class="chart-column"><div class="chart-bar" style="height:' + Math.max(4, Math.round(day.value / max * 125)) + 'px" title="' + formatMoney(day.value) + '"></div><span>' + day.label + '</span></div>'; }).join('') + '</div></div>' +
+      '<div class="admin-panel"><div class="admin-panel-head"><h2>Revenue · last ' + range + ' days</h2><div class="admin-actions"><a class="btn ' + (range === 7 ? 'btn-primary' : 'btn-secondary') + ' btn-sm" href="#/admin?range=7">7 days</a><a class="btn ' + (range === 30 ? 'btn-primary' : 'btn-secondary') + ' btn-sm" href="#/admin?range=30">30 days</a></div></div><div class="chart ' + (range === 30 ? 'chart-30' : '') + '">' + days.map(function (day) { return '<div class="chart-column"><div class="chart-bar" style="height:' + Math.max(4, Math.round(day.value / max * 125)) + 'px" title="' + formatMoney(day.value) + '"></div><span>' + day.label + '</span></div>'; }).join('') + '</div></div>' +
       '<div class="admin-panel"><div class="admin-panel-head"><h2>Recent orders</h2><a class="text-link" href="#/admin/orders">View all ' + icon('arrowRight') + '</a></div><div class="order-table-wrap"><table class="data-table"><thead><tr><th>Tracking ID</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th></tr></thead><tbody>' + orders.slice().sort(function (a, b) { return new Date(b.createdAt) - new Date(a.createdAt); }).slice(0, 5).map(function (order) { return '<tr><td><a href="#/track-order?id=' + encodeURIComponent(order.trackingId) + '"><strong>' + escapeHtml(order.trackingId) + '</strong></a></td><td>' + escapeHtml(order.username || order.shippingAddress.fullName) + '</td><td>' + formatDate(order.createdAt) + '</td><td>' + formatMoney(order.total) + '</td><td>' + statusBadge(order.status) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' +
-      '<div class="admin-panel"><div class="admin-panel-head"><h2>Low stock alerts</h2><a class="text-link" href="#/admin/products">Manage products ' + icon('arrowRight') + '</a></div>' + (lowStock.length ? lowStock.slice(0, 5).map(function (product) { return '<div class="tracked-item"><img src="' + escapeHtml(product.images[0]) + '" alt="" /><div><strong>' + escapeHtml(product.name) + '</strong><small>' + escapeHtml(product.sku) + '</small></div><span class="badge ' + (product.stock === 0 ? 'badge-out' : 'badge-low') + '">' + (product.stock === 0 ? 'Out of stock' : product.stock + ' left') + '</span><a class="btn btn-secondary btn-sm" href="#/product/' + encodeURIComponent(product.slug) + '">Edit</a></div>'; }).join('') : '<p class="muted">Everything is well stocked.</p>') + '</div>';
+      '<div class="admin-panel"><div class="admin-panel-head"><h2>Low stock alerts</h2><a class="text-link" href="#/admin/products">Manage products ' + icon('arrowRight') + '</a></div>' + (lowStock.length ? lowStock.slice(0, 5).map(function (product) { return '<div class="tracked-item"><img src="' + escapeHtml(product.images[0]) + '" alt="" /><div><strong>' + escapeHtml(product.name) + '</strong><small>' + escapeHtml(product.sku) + '</small></div><span class="badge ' + (product.stock === 0 ? 'badge-out' : 'badge-low') + '">' + (product.stock === 0 ? 'Out of stock' : product.stock + ' left') + '</span><button class="btn btn-secondary btn-sm" type="button" data-action="edit-product" data-id="' + product.id + '">Edit</button></div>'; }).join('') : '<p class="muted">Everything is well stocked.</p>') + '</div>';
   }
 
   function renderAdminProducts(query) {
@@ -797,8 +846,26 @@
   function renderAdminOrders(query) {
     const search = (query.get('q') || '').toLowerCase();
     const status = query.get('status') || '';
-    const orders = state.orders.filter(function (order) { return (!status || order.status === status) && (!search || (order.trackingId + ' ' + order.username + ' ' + order.shippingAddress.fullName).toLowerCase().includes(search)); });
-    return '<div class="admin-panel"><div class="admin-panel-head"><h2>Order management</h2><div class="admin-actions"><form data-form="admin-order-search" style="display:flex;gap:7px"><input class="input admin-search" name="q" value="' + escapeHtml(query.get('q') || '') + '" placeholder="Tracking ID or customer" aria-label="Search orders" /><select class="select" name="status" aria-label="Filter order status"><option value="">All statuses</option>' + ['PLACED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].map(function (item) { return '<option value="' + item + '" ' + (status === item ? 'selected' : '') + '>' + statusLabel(item) + '</option>'; }).join('') + '</select><button class="btn btn-secondary btn-sm" type="submit">Filter</button></form><button class="btn btn-secondary btn-sm" type="button" data-action="export-orders">' + icon('download') + 'Export CSV</button></div></div><div class="order-table-wrap"><table class="data-table"><thead><tr><th>Tracking ID</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Update status</th></tr></thead><tbody>' + orders.map(function (order) { return '<tr><td><a href="#/track-order?id=' + encodeURIComponent(order.trackingId) + '"><strong>' + escapeHtml(order.trackingId) + '</strong></a></td><td>' + escapeHtml(order.username || order.shippingAddress.fullName) + '</td><td>' + formatDate(order.createdAt) + '</td><td>' + formatMoney(order.total) + '</td><td>' + statusBadge(order.status) + '</td><td><select class="select" style="min-width:145px;min-height:35px;padding:6px" data-admin-order-status data-id="' + order.id + '">' + ['PLACED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'].map(function (item) { return '<option value="' + item + '" ' + (order.status === item ? 'selected' : '') + '>' + statusLabel(item) + '</option>'; }).join('') + '</select></td></tr>'; }).join('') + '</tbody></table></div>' + (orders.length ? '' : '<p class="muted">No orders match these filters.</p>') + '</div>';
+    const statuses = ['PLACED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+    const orders = state.orders.filter(function (order) {
+      return (!status || order.status === status) && (!search || (order.trackingId + ' ' + order.username + ' ' + order.shippingAddress.fullName).toLowerCase().includes(search));
+    });
+    return '<div class="admin-panel"><div class="admin-panel-head"><h2>Order management</h2><div class="admin-actions"><form data-form="admin-order-search" style="display:flex;gap:7px"><input class="input admin-search" name="q" value="' + escapeHtml(query.get('q') || '') + '" placeholder="Tracking ID or customer" aria-label="Search orders" /><select class="select" name="status" aria-label="Filter order status"><option value="">All statuses</option>' + statuses.map(function (item) { return '<option value="' + item + '" ' + (status === item ? 'selected' : '') + '>' + statusLabel(item) + '</option>'; }).join('') + '</select><button class="btn btn-secondary btn-sm" type="submit">Filter</button></form><button class="btn btn-secondary btn-sm" type="button" data-action="export-orders">' + icon('download') + 'Export CSV</button></div></div><div class="order-table-wrap"><table class="data-table"><thead><tr><th>Tracking ID</th><th>Customer</th><th>Date</th><th>Total</th><th>Status</th><th>Update status</th><th>Details</th></tr></thead><tbody>' + orders.map(function (order) {
+      return '<tr><td><a href="#/track-order?id=' + encodeURIComponent(order.trackingId) + '"><strong>' + escapeHtml(order.trackingId) + '</strong></a></td><td>' + escapeHtml(order.username || order.shippingAddress.fullName) + '</td><td>' + formatDate(order.createdAt) + '</td><td>' + formatMoney(order.total) + '</td><td>' + statusBadge(order.status) + '</td><td><select class="select" style="min-width:145px;min-height:35px;padding:6px" data-admin-order-status data-id="' + order.id + '">' + statuses.map(function (item) { return '<option value="' + item + '" ' + (order.status === item ? 'selected' : '') + '>' + statusLabel(item) + '</option>'; }).join('') + '</select></td><td><button class="btn btn-secondary btn-sm" type="button" data-action="view-order" data-id="' + order.id + '">View</button></td></tr>';
+    }).join('') + '</tbody></table></div>' + (orders.length ? '' : '<p class="muted">No orders match these filters.</p>') + '</div>';
+  }
+
+  function openOrderModal(orderId) {
+    const order = state.orders.find(function (entry) { return entry.id === orderId; });
+    if (!order) return;
+    const address = order.shippingAddress || {};
+    const statuses = ['PLACED', 'PROCESSING', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'];
+    modalRoot.innerHTML = '<div class="modal-backdrop" data-action="close-modal"><div class="modal" style="width:min(720px,100%);max-height:90vh;overflow:auto" role="dialog" aria-modal="true" data-modal-panel><div class="admin-panel-head"><div><span class="eyebrow">Order details</span><h2>' + escapeHtml(order.trackingId) + '</h2></div><button class="icon-btn" type="button" data-action="close-modal" aria-label="Close order details">' + icon('x') + '</button></div>' +
+      '<div class="track-result-header"><div><p>Placed ' + formatDate(order.createdAt, true) + '</p><p>' + escapeHtml(order.username || address.fullName || 'Customer') + '</p></div>' + statusBadge(order.status) + '</div>' +
+      '<div class="track-details" style="margin-top:22px"><div><h3>Customer & payment</h3><p><strong>' + escapeHtml(order.username || address.fullName || 'Customer') + '</strong><br>' + escapeHtml(order.email || '') + '<br>' + escapeHtml(address.phone || '') + '</p><p>Payment: <strong>' + escapeHtml(statusLabel(order.paymentMethod)) + '</strong><br>Status: <strong>' + escapeHtml(statusLabel(order.paymentStatus)) + '</strong></p></div><div><h3>Shipping address</h3><p>' + escapeHtml(address.fullName || '') + '<br>' + escapeHtml(address.street || '') + '<br>' + escapeHtml(address.city || '') + ', ' + escapeHtml(address.state || '') + '<br>' + escapeHtml(address.postalCode || '') + '<br>' + escapeHtml(address.country || '') + '</p></div></div>' +
+      '<div class="tracked-items"><h3>Items</h3>' + order.items.map(function (item) { return '<div class="tracked-item"><img src="' + escapeHtml(item.image || 'assets/placeholder.svg') + '" alt="" /><div><strong>' + escapeHtml(item.productName) + '</strong><small>' + escapeHtml(item.variant) + ' · Qty ' + item.quantity + '</small></div><strong>' + formatMoney(item.unitPrice * item.quantity) + '</strong></div>'; }).join('') + '</div>' + summaryRows(order) +
+      '<div class="track-details" style="margin-top:22px"><div><h3>Status history</h3><div class="timeline">' + (order.statusHistory || []).slice(-5).map(function (entry) { return '<div class="timeline-item"><strong>' + escapeHtml(statusLabel(entry.status)) + '</strong><small>' + formatDate(entry.timestamp, true) + (entry.note ? ' · ' + escapeHtml(entry.note) : '') + '</small></div>'; }).join('') + '</div></div><div><h3>Update status</h3><form data-form="admin-order-status" data-id="' + order.id + '"><div class="field"><label>Status</label><select class="select" name="status">' + statuses.map(function (status) { return '<option value="' + status + '" ' + (order.status === status ? 'selected' : '') + '>' + statusLabel(status) + '</option>'; }).join('') + '</select></div><div class="field"><label>Note (optional)</label><input class="input" name="note" placeholder="e.g. Dispatched via local courier" /></div><button class="btn btn-primary btn-full" type="submit">Save status update</button></form></div></div></div></div>';
+    document.body.classList.add('modal-open');
   }
 
   function renderAdminMessages(query) {
@@ -825,7 +892,7 @@
     const editing = Boolean(product);
     const item = product || { id: '', name: '', sku: '', category: '', price: '', compareAtPrice: null, stock: 0, slug: '', description: '', shortDescription: '', images: ['assets/placeholder.svg'], variants: ['Default'], variantAdjustments: {}, specifications: {}, isFeatured: false, isActive: true };
     const categories = state.categories || [];
-    modalRoot.innerHTML = '<div class="modal-backdrop" data-action="close-modal"><div class="modal" style="width:min(650px,100%);max-height:90vh;overflow:auto" role="dialog" aria-modal="true" data-modal-panel><div class="admin-panel-head"><h2>' + (editing ? 'Edit product' : 'Add a product') + '</h2><button class="icon-btn" type="button" data-action="close-modal">' + icon('x') + '</button></div><form data-form="product" data-id="' + item.id + '"><div class="form-row"><div class="field"><label>Name</label><input name="name" value="' + escapeHtml(item.name) + '" required /></div><div class="field"><label>SKU</label><input name="sku" value="' + escapeHtml(item.sku) + '" required /></div></div><div class="form-row"><div class="field"><label>Category</label><input name="category" list="category-options" value="' + escapeHtml(item.category) + '" placeholder="Choose or type a category" required /><datalist id="category-options">' + categories.map(function (category) { return '<option value="' + escapeHtml(category.name) + '"></option>'; }).join('') + '</datalist></div><div class="field"><label>Slug</label><input name="slug" value="' + escapeHtml(item.slug) + '" placeholder="Auto-generated if blank" /></div></div><div class="form-row"><div class="field"><label>Price (' + escapeHtml(CONFIG.baseCurrency) + ')</label><input name="price" type="number" min="0" step="any" value="' + escapeHtml(item.price) + '" required /></div><div class="field"><label>Compare-at price</label><input name="compareAtPrice" type="number" min="0" step="any" value="' + escapeHtml(item.compareAtPrice || '') + '" /></div></div><div class="form-row"><div class="field"><label>Stock</label><input name="stock" type="number" min="0" step="1" value="' + escapeHtml(item.stock) + '" required /></div><div class="field"><label>Variants (comma separated)</label><input name="variants" value="' + escapeHtml((item.variants || []).join(', ')) + '" /></div></div><div class="field"><label>Short description</label><input name="shortDescription" value="' + escapeHtml(item.shortDescription) + '" /></div><div class="field"><label>Full description</label><textarea name="description" required>' + escapeHtml(item.description) + '</textarea></div>' + imageEditor('image', 'Product image', item.images[0]) + '<div class="form-row"><label class="checkbox"><input type="checkbox" name="isFeatured" ' + (item.isFeatured ? 'checked' : '') + ' /> Featured</label><label class="checkbox"><input type="checkbox" name="isActive" ' + (item.isActive !== false ? 'checked' : '') + ' /> Active</label></div><div class="modal-actions" style="margin-top:20px"><button class="btn btn-secondary" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save product</button></div></form></div></div>';
+    modalRoot.innerHTML = '<div class="modal-backdrop" data-action="close-modal"><div class="modal" style="width:min(650px,100%);max-height:90vh;overflow:auto" role="dialog" aria-modal="true" data-modal-panel><div class="admin-panel-head"><h2>' + (editing ? 'Edit product' : 'Add a product') + '</h2><button class="icon-btn" type="button" data-action="close-modal">' + icon('x') + '</button></div><form data-form="product" data-id="' + item.id + '"><div class="form-row"><div class="field"><label>Name</label><input name="name" value="' + escapeHtml(item.name) + '" required /></div><div class="field"><label>SKU</label><input name="sku" value="' + escapeHtml(item.sku) + '" required /></div></div><div class="form-row"><div class="field"><label>Category</label><input name="category" list="category-options" value="' + escapeHtml(item.category) + '" placeholder="Choose or type a category" required /><datalist id="category-options">' + categories.map(function (category) { return '<option value="' + escapeHtml(category.name) + '"></option>'; }).join('') + '</datalist></div><div class="field"><label>Slug</label><input name="slug" value="' + escapeHtml(item.slug) + '" placeholder="Auto-generated if blank" /></div></div><div class="form-row"><div class="field"><label>Price (' + escapeHtml(CONFIG.baseCurrency) + ')</label><input name="price" type="number" min="0" step="any" value="' + escapeHtml(item.price) + '" required /></div><div class="field"><label>Compare-at price</label><input name="compareAtPrice" type="number" min="0" step="any" value="' + escapeHtml(item.compareAtPrice || '') + '" /></div></div><div class="form-row"><div class="field"><label>Stock</label><input name="stock" type="number" min="0" step="1" value="' + escapeHtml(item.stock) + '" required /></div><div class="field"><label>Variants (comma separated)</label><input name="variants" value="' + escapeHtml((item.variants || []).join(', ')) + '" /></div></div><div class="field"><label>Short description</label><input name="shortDescription" value="' + escapeHtml(item.shortDescription) + '" /></div><div class="field"><label>Full description</label><textarea name="description" required>' + escapeHtml(item.description) + '</textarea></div>' + imageEditor('images', 'Product images', item.images) + '<div class="form-row"><label class="checkbox"><input type="checkbox" name="isFeatured" ' + (item.isFeatured ? 'checked' : '') + ' /> Featured</label><label class="checkbox"><input type="checkbox" name="isActive" ' + (item.isActive !== false ? 'checked' : '') + ' /> Active</label></div><div class="modal-actions" style="margin-top:20px"><button class="btn btn-secondary" type="button" data-action="close-modal">Cancel</button><button class="btn btn-primary" type="submit">Save product</button></div></form></div></div>';
     document.body.classList.add('modal-open');
   }
 
@@ -932,7 +999,7 @@
         toast('Order cancelled.');
       }
     } else if (confirmation.action === 'admin-status') {
-      updateOrderStatus(confirmation.id, confirmation.newStatus, 'Cancelled by admin');
+      updateOrderStatus(confirmation.id, confirmation.newStatus, confirmation.note || 'Cancelled by admin');
     } else if (confirmation.action === 'delete-message') {
       state.messages = state.messages.filter(function (message) { return message.id !== confirmation.id; });
       selectedMessageId = state.messages[0]?.id || '';
@@ -1068,6 +1135,7 @@
       case 'select-message': selectedMessageId = id; state.selectedMessageId = id; saveState(); renderRoute(true); break;
       case 'message-status': { const message = state.messages.find(function (entry) { return entry.id === id; }); if (message) { message.status = actionElement.getAttribute('data-status'); saveState(); renderRoute(true); toast('Message marked ' + message.status.toLowerCase() + '.'); } break; }
       case 'delete-message': openConfirm('delete-message', id, 'Delete message?', 'Permanently delete this contact message and its internal notes?'); break;
+      case 'view-order': openOrderModal(id); break;
       case 'export-orders': exportOrdersCSV(); break;
       case 'toggle-role': { const user = state.users.find(function (entry) { return entry.id === id; }); if (user) { if (user.id === getUser()?.id && user.role === 'ADMIN') { toast('You cannot demote your own admin account.', 'error'); break; } user.role = user.role === 'ADMIN' ? 'CUSTOMER' : 'ADMIN'; saveState(); renderRoute(true); toast('User role updated.'); } break; }
       case 'toggle-suspend': { const user = state.users.find(function (entry) { return entry.id === id; }); if (user) { if (user.id === getUser()?.id) { toast('You cannot suspend your own account.', 'error'); break; } user.isSuspended = !user.isSuspended; saveState(); renderRoute(true); toast('User status updated.'); } break; }
@@ -1160,22 +1228,29 @@
         if (!product || product.stock < item.quantity) { showFormError(form, item.productName + ' no longer has enough stock. Please update your cart.'); return; }
       }
       const totals = getTotals();
+      const couponCheck = validateCoupon(state.cartCoupon, totals.subtotal);
+      if (state.cartCoupon && !couponCheck.coupon) { showFormError(form, couponCheck.error || 'This coupon is no longer valid.'); return; }
       const trackingId = 'ORD-' + new Date().getFullYear() + '-' + String(Math.floor(1000 + Math.random() * 9000));
       const user = getUser();
       const paymentMethod = value('paymentMethod') || 'COD';
       const order = {
         id: 'order-' + trackingId, trackingId: trackingId, userId: user?.id || 'guest', username: user?.username || value('email'), email: value('email').toLowerCase(), status: 'PLACED', items: items,
         subtotal: totals.subtotal, discount: totals.discount, shippingFee: totals.shippingFee, tax: totals.tax, total: totals.total,
-        couponCode: state.cartCoupon || null, paymentMethod: paymentMethod, paymentStatus: paymentMethod === 'COD' ? 'PENDING' : 'MOCK_PAID',
+        couponCode: couponCheck.coupon ? couponCheck.coupon.code : null, paymentMethod: paymentMethod, paymentStatus: paymentMethod === 'COD' ? 'PENDING' : 'MOCK_PAID',
         shippingAddress: { fullName: value('fullName'), phone: value('phone'), street: value('street'), city: value('city'), state: value('state'), postalCode: value('postalCode'), country: value('country') },
         estimatedDelivery: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), createdAt: new Date().toISOString(),
         statusHistory: [{ status: 'PLACED', note: 'Order received', updatedBy: 'system', timestamp: new Date().toISOString() }]
       };
       items.forEach(function (item) { const product = getProduct(item.productId); product.stock -= item.quantity; });
+      if (couponCheck.coupon) couponCheck.coupon.usageCount = (Number(couponCheck.coupon.usageCount) || 0) + 1;
       state.orders.push(order); state.cart = []; state.cartCoupon = '';
       if (user) { user.address = { ...order.shippingAddress, label: 'Home', isDefault: true }; state.user = publicUser(user); }
       saveState(); renderHeader(); renderCartDrawer(); navigate('/order-confirmation/' + encodeURIComponent(trackingId)); toast('Order placed successfully!');
     } else if (type === 'contact') {
+      const now = Date.now();
+      state.contactTimes = (state.contactTimes || []).filter(function (timestamp) { return now - timestamp < 60000; });
+      if (state.contactTimes.length >= 5) { toast('Please wait a minute before sending another message.', 'error'); return; }
+      state.contactTimes.push(now);
       const message = { id: 'm-' + Date.now(), name: value('name'), email: value('email').toLowerCase(), phone: value('phone'), subject: value('subject'), message: value('message'), status: 'UNREAD', adminNotes: '', createdAt: new Date().toISOString() };
       state.messages.unshift(message); saveState(); form.reset(); toast('Message sent. We’ll be in touch soon!');
       const success = document.createElement('div'); success.className = 'form-success'; success.textContent = 'Thanks for reaching out — your message has been saved.'; form.prepend(success);
@@ -1206,12 +1281,20 @@
       const id = form.getAttribute('data-id');
       const existing = state.products.find(function (product) { return product.id === id; });
       const name = value('name');
+      const sku = value('sku');
       const slug = value('slug') || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
       if (state.products.some(function (product) { return product.slug === slug && product.id !== id; })) { showFormError(form, 'That product slug is already in use.'); return; }
-      const product = existing || { id: 'p-' + Date.now(), rating: 0, reviewCount: 0, createdAt: new Date().toISOString().slice(0, 10), variants: ['Default'], variantAdjustments: {}, specifications: {}, compareAtPrice: null };
+      if (!sku || state.products.some(function (product) { return String(product.sku).toLowerCase() === sku.toLowerCase() && product.id !== id; })) { showFormError(form, 'Enter a unique SKU for this product.'); return; }
+      const price = Number(value('price'));
+      const stock = Number(value('stock'));
+      const compareAtPrice = value('compareAtPrice') ? Number(value('compareAtPrice')) : null;
+      if (!Number.isFinite(price) || price < 0 || !Number.isInteger(stock) || stock < 0 || (compareAtPrice !== null && (!Number.isFinite(compareAtPrice) || compareAtPrice < 0))) { showFormError(form, 'Price must be non-negative and stock must be a non-negative whole number.'); return; }
+      const product = existing || { id: 'p-' + Date.now(), createdAt: new Date().toISOString().slice(0, 10), variants: ['Default'], variantAdjustments: {}, specifications: {}, compareAtPrice: null };
       const categoryName = value('category');
+      if (!name || !categoryName || !value('description')) { showFormError(form, 'Name, category, and full description are required.'); return; }
       const variants = value('variants') ? value('variants').split(',').map(function (variant) { return variant.trim(); }).filter(Boolean) : ['Default'];
-      Object.assign(product, { name: name, sku: value('sku'), slug: slug, category: categoryName, price: Number(value('price')), compareAtPrice: value('compareAtPrice') ? Number(value('compareAtPrice')) : null, stock: Number(value('stock')), variants: variants, shortDescription: value('shortDescription'), description: value('description'), images: [value('image') || 'assets/placeholder.svg'], isFeatured: data.get('isFeatured') === 'on', isActive: data.get('isActive') === 'on' });
+      const images = value('images') ? value('images').split(/\r?\n/).map(function (image) { return image.trim(); }).filter(Boolean) : [value('image') || 'assets/placeholder.svg'];
+      Object.assign(product, { name: name, sku: sku, slug: slug, category: categoryName, price: price, compareAtPrice: compareAtPrice, stock: stock, variants: variants, shortDescription: value('shortDescription'), description: value('description'), images: images.length ? images : ['assets/placeholder.svg'], isFeatured: data.get('isFeatured') === 'on', isActive: data.get('isActive') === 'on' });
       if (!state.categories.some(function (category) { return category.name.toLowerCase() === categoryName.toLowerCase(); })) {
         state.categories.push({ id: 'cat-' + Date.now(), name: categoryName, slug: categoryName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), description: '', image: product.images[0] });
       }
@@ -1226,6 +1309,21 @@
       Object.assign(coupon, { code: code, discountType: value('discountType'), discountValue: Number(value('discountValue')), minOrderAmount: Number(value('minOrderAmount')), maxUses: Number(value('maxUses')), expiresAt: value('expiresAt'), isActive: data.get('isActive') === 'on' });
       if (!existing) state.coupons.push(coupon);
       saveState(); closeModal(); renderRoute(true); toast(existing ? 'Coupon updated.' : 'Coupon created.');
+    } else if (type === 'admin-order-status') {
+      const order = state.orders.find(function (entry) { return entry.id === form.getAttribute('data-id'); });
+      if (!order) return;
+      const newStatus = value('status');
+      const note = value('note');
+      if (newStatus === 'CANCELLED' && order.status !== 'CANCELLED') {
+        openConfirm('admin-status', order.id, 'Cancel order?', 'Cancel ' + order.trackingId + '? This will add a cancellation event to its timeline.');
+        pendingConfirmation.newStatus = newStatus;
+        pendingConfirmation.note = note;
+        return;
+      }
+      if (newStatus === order.status && !note) { closeModal(); return; }
+      order.status = newStatus;
+      order.statusHistory.push({ status: newStatus, note: note || 'Status updated by admin', updatedBy: getUser()?.username || 'admin', timestamp: new Date().toISOString() });
+      saveState(); closeModal(); renderRoute(true); toast('Order ' + order.trackingId + ' updated.');
     } else if (type === 'admin-notes') {
       const message = state.messages.find(function (entry) { return entry.id === form.getAttribute('data-id'); });
       if (message) { message.adminNotes = value('notes'); saveState(); toast('Internal notes saved.'); }
@@ -1243,7 +1341,15 @@
         const name = target.getAttribute('data-target');
         const input = form && form.querySelector('[name="' + name + '"]');
         const preview = form && form.querySelector('[data-image-preview="' + name + '"]');
-        if (input) input.value = reader.result;
+        if (input) {
+          if (input.matches('[data-image-gallery]')) {
+            const existing = input.value.split(/[\n,]+/).map(function (image) { return image.trim(); }).filter(Boolean);
+            const remaining = existing.slice(1).filter(function (image) { return image !== reader.result; });
+            input.value = [reader.result].concat(remaining).join('\n');
+          } else {
+            input.value = reader.result;
+          }
+        }
         if (preview) preview.src = reader.result;
         toast('Image ready. Save the form to publish it.');
       };
@@ -1260,7 +1366,7 @@
           if (!backup || typeof backup !== 'object') throw new Error('Invalid backup');
           state.siteContent = { ...content(), ...(backup.siteContent || {}) };
           if (Array.isArray(backup.categories)) state.categories = backup.categories;
-          if (Array.isArray(backup.products)) state.products = backup.products;
+          if (Array.isArray(backup.products)) state.products = backup.products.map(normalizeProduct);
           if (Array.isArray(backup.coupons)) state.coupons = backup.coupons;
           saveState(); renderRoute(true); toast('Content backup imported.');
         } catch (error) { toast('That file is not a valid Ranisaiba content backup.', 'error'); }

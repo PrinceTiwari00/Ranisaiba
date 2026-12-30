@@ -2,7 +2,7 @@
 
 A responsive, dependency-free storefront and admin content manager that runs in the browser and deploys free with **GitHub Pages**. There is no build step, npm install, paid hosting, database, or external API required.
 
-**No sample catalog, orders, messages, coupons, customer accounts, or admin credentials are included.** The first visit starts with an empty store and editable brand defaults.
+The store includes **10 editable clothing demo products** across four categories, with original AI-generated demo photography that can be replaced from admin. Orders, messages, coupons, customer accounts, admin credentials, reviews, and testimonials start empty; no testimonials are seeded. Brand defaults and the clothing catalog can all be edited from admin.
 
 ## Run locally
 
@@ -19,9 +19,9 @@ Then open `http://localhost:8000`. You can also open `index.html` directly in a 
 1. Open `#/login` (or select **Login / Register**).
 2. On the first visit, choose **Set up your admin account** and create your own username, email, and strong password.
 3. You will be taken to **Admin → Site content**.
-4. Use **Site content** to edit the brand, announcement, home and about text, contact details, and images. Use **Products** and **Categories** to add your own catalog.
+4. Use **Site content** to edit the brand, announcement, home and about text, contact details, and images. Use **Products** and **Categories** to add your own catalog. Product galleries accept one image URL or uploaded data URL per line; uploading replaces the first image and keeps the remaining gallery entries.
 
-The account and edits are stored in this browser's local storage. This is a static-site limitation, not a shared multi-user database.
+The account and edits are stored in this browser's local storage. This is a static-site limitation, not a shared multi-user database. Existing admin-created catalogs are preserved when the clothing demo catalog is introduced.
 
 ## Publish free on GitHub Pages
 
@@ -61,9 +61,10 @@ The header currency selector converts prices throughout the catalog, cart, check
 - Live search, category/price/stock/rating filters, sorting, and load more
 - Persistent cart and wishlist using `localStorage`
 - Variant selection, quantity limits, coupons, shipping threshold, tax, and dynamic totals
-- First-admin setup, registration/login, profile/address editing, order cancellation, and review submission
-- Timestamped tracking timelines and CSV order export
-- Admin overview, editable website text/images, product and category management, coupon editing, order status updates, message moderation, and user role/suspension controls
+- First-admin setup, registration/login, profile/address editing, order cancellation, and real customer review submission
+- Multi-image product galleries with editable image URLs/uploads and image previews
+- Timestamped tracking timelines, admin order details/status notes, CSV order export, and 7/30-day revenue analytics
+- Admin overview, editable website text/images, product and category management, coupon editing with usage limits, message moderation with internal notes, contact rate limiting, and user role/suspension controls
 - JSON content backup/import for GitHub Pages sharing
 - Mobile navigation, drawers, confirmation modals, empty states, and toast feedback
 
