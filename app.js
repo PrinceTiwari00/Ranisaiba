@@ -47,6 +47,7 @@
         merged.contactTimes = Array.isArray(saved.contactTimes) ? saved.contactTimes : [];
         merged.storeFilters = saved.storeFilters || { category: "", min: "", max: "", inStock: false, rating: 0, sort: "featured" };
         merged.currency = CONFIG.currencies[saved.currency] ? saved.currency : CONFIG.baseCurrency;
+        merged.settings = normalizeSettings({ ...initial.settings, ...(saved.settings || {}), currency: merged.currency });
         merged.siteContent = { ...initial.siteContent, ...(saved.siteContent || {}) };
         return merged;
       }
@@ -93,6 +94,10 @@
       .then(function (backup) {
         if (hasLocalState || !backup || typeof backup !== 'object' || !backup.siteContent) return;
         state.siteContent = { ...content(), ...backup.siteContent };
+        if (backup.settings && typeof backup.settings === 'object') {
+          state.settings = normalizeSettings({ ...getStoreSettings(), ...backup.settings });
+          state.currency = state.settings.currency;
+        }
         if (Array.isArray(backup.categories)) state.categories = backup.categories;
         if (Array.isArray(backup.products)) state.products = backup.products.map(normalizeProduct);
         if (Array.isArray(backup.coupons)) state.coupons = backup.coupons;
@@ -228,6 +233,27 @@
     return { ...D.DEFAULT_CONTENT, ...(state.siteContent || {}) };
   }
 
+  function normalizeSettings(settings) {
+    const source = settings && typeof settings === 'object' ? settings : {};
+    const normalized = {
+      currency: CONFIG.currencies[source.currency] ? source.currency : CONFIG.baseCurrency,
+      taxRate: CONFIG.taxRate,
+      shippingFee: CONFIG.shippingFee,
+      freeShippingThreshold: CONFIG.freeShippingThreshold
+    };
+    ['taxRate', 'shippingFee', 'freeShippingThreshold'].forEach(function (key) {
+      const value = Number(source[key]);
+      if (Number.isFinite(value) && value >= 0 && (key !== 'taxRate' || value <= 1)) normalized[key] = value;
+    });
+    return normalized;
+  }
+
+  function getStoreSettings() {
+    const settings = normalizeSettings(state.settings);
+    settings.currency = CONFIG.currencies[state.currency] ? state.currency : settings.currency;
+    return settings;
+  }
+
   function publicUser(user) {
     if (!user) return null;
     const copy = { ...user };
@@ -328,7 +354,7 @@
     const items = getCartItems();
     const subtotal = D.roundMoney(items.reduce(function (sum, item) { return sum + item.unitPrice * item.quantity; }, 0));
     const check = validateCoupon(state.cartCoupon, subtotal);
-    return D.calculateTotals(items, state.coupons, check.coupon ? check.coupon.code : "");
+    return D.calculateTotals(items, state.coupons, check.coupon ? check.coupon.code : "", getStoreSettings());
   }
 
   function toast(message, type) {
@@ -451,7 +477,7 @@
 
   function renderHeader() {
     const site = content();
-    document.getElementById('announcement').innerHTML = escapeHtml(site.announcement || site.tagline) + ' · Free shipping over <strong>' + formatMoney(CONFIG.freeShippingThreshold) + '</strong>';
+    document.getElementById('announcement').innerHTML = escapeHtml(site.announcement || site.tagline) + ' · Free shipping over <strong>' + formatMoney(getStoreSettings().freeShippingThreshold) + '</strong>';
     const route = parseRoute();
     const path = route.path;
     const user = getUser();
@@ -655,7 +681,7 @@
         '<label class="variant-label" for="product-variant">Choose an option</label><select class="select variant-select" id="product-variant" data-product-variant data-product-id="' + product.id + '">' + product.variants.map(function (option) { return '<option value="' + escapeHtml(option) + '">' + escapeHtml(option) + '</option>'; }).join('') + '</select>' +
         '<div class="quantity-row"><span class="field-label">Quantity</span><div class="quantity-stepper"><button type="button" data-action="product-qty" data-delta="-1" aria-label="Decrease quantity">' + icon('minus') + '</button><span id="product-quantity">1</span><button type="button" data-action="product-qty" data-delta="1" aria-label="Increase quantity">' + icon('plus') + '</button></div><span class="small muted">Max ' + product.stock + '</span></div>' +
         '<div class="detail-actions"><button class="btn btn-primary" type="button" data-action="add-to-cart" data-id="' + product.id + '" ' + (product.stock <= 0 ? 'disabled' : '') + '>' + icon('bag') + (product.stock <= 0 ? 'Out of stock' : 'Add to cart') + '</button><button class="btn btn-secondary" type="button" data-action="buy-now" data-id="' + product.id + '" ' + (product.stock <= 0 ? 'disabled' : '') + '>Buy now</button><button class="icon-btn wishlist-button' + (state.wishlist.includes(product.id) ? ' active' : '') + '" style="position:static;flex-shrink:0;border:1px solid var(--line)" type="button" data-action="toggle-wishlist" data-id="' + product.id + '" aria-label="Toggle wishlist">' + icon('heart') + '</button></div>' +
-        '<div class="detail-assurance"><span>' + icon('truck') + 'Free shipping over ' + formatMoney(CONFIG.freeShippingThreshold) + '</span><span>' + icon('refresh') + 'Easy returns</span><span>' + icon('shield') + 'Secure checkout</span></div>' +
+        '<div class="detail-assurance"><span>' + icon('truck') + 'Free shipping over ' + formatMoney(getStoreSettings().freeShippingThreshold) + '</span><span>' + icon('refresh') + 'Easy returns</span><span>' + icon('shield') + 'Secure checkout</span></div>' +
         '<div class="specifications"><h3>The details</h3><table class="spec-table"><tbody>' + Object.keys(product.specifications || {}).map(function (key) { return '<tr><td>' + escapeHtml(key) + '</td><td>' + escapeHtml(product.specifications[key]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '</div></section>' +
     '<section class="reviews-section container" id="reviews"><div class="section-heading"><div><span class="eyebrow">Community notes</span><h2>Reviews & ratings</h2></div></div><div class="review-summary"><div class="average-rating"><strong>' + Number(average).toFixed(1) + '</strong>' + ratingStars(average) + '<small>' + totalReviews + ' customer reviews</small></div><div class="rating-bars">' + bars + '</div></div>' +
@@ -678,13 +704,13 @@
     return '<div class="summary-row"><span>Subtotal</span><strong>' + formatMoney(totals.subtotal) + '</strong></div>' +
       (totals.discount > 0 ? '<div class="summary-row discount"><span>Discount</span><strong>− ' + formatMoney(totals.discount) + '</strong></div>' : '') +
       '<div class="summary-row"><span>Shipping</span><strong>' + (totals.shippingFee === 0 ? 'Free' : formatMoney(totals.shippingFee)) + '</strong></div>' +
-      '<div class="summary-row"><span>Tax (' + Math.round(CONFIG.taxRate * 100) + '%)</span><strong>' + formatMoney(totals.tax) + '</strong></div>' +
+      '<div class="summary-row"><span>Tax' + (totals.taxRate == null ? '' : ' (' + Math.round(Number(totals.taxRate) * 100) + '%)') + '</span><strong>' + formatMoney(totals.tax) + '</strong></div>' +
       '<div class="summary-row total"><span>Grand total</span><strong>' + formatMoney(totals.total) + '</strong></div>';
   }
 
   function shippingProgress(totals) {
     if (!totals.subtotal) return '';
-    const remaining = CONFIG.freeShippingThreshold - (totals.subtotal - totals.discount);
+    const remaining = getStoreSettings().freeShippingThreshold - (totals.subtotal - totals.discount);
     return remaining > 0
       ? '<div class="shipping-progress">Add <strong>' + formatMoney(remaining) + '</strong> more for free shipping.</div>'
       : '<div class="shipping-progress">' + icon('check') + ' You’ve unlocked <strong>free shipping</strong>.</div>';
@@ -801,6 +827,7 @@
     const links = [
       { path: '/admin', label: 'Overview', icon: 'dashboard' },
       { path: '/admin/content', label: 'Site content', icon: 'edit' },
+      { path: '/admin/settings', label: 'Settings', icon: 'sliders' },
       { path: '/admin/products', label: 'Products', icon: 'box' },
       { path: '/admin/orders', label: 'Orders', icon: 'clipboard' },
       { path: '/admin/messages', label: 'Messages', icon: 'message', badge: unread },
@@ -813,6 +840,7 @@
   function renderAdmin(path, query) {
     if (path === '/admin' || path === '/admin/') return adminLayout(renderAdminOverview(query), '/admin');
     if (path === '/admin/content') return adminLayout(renderAdminContent(), '/admin/content');
+    if (path === '/admin/settings') return adminLayout(renderAdminSettings(), '/admin/settings');
     if (path === '/admin/products') return adminLayout(renderAdminProducts(query), '/admin/products');
     if (path === '/admin/orders') return adminLayout(renderAdminOrders(query), '/admin/orders');
     if (path === '/admin/messages') return adminLayout(renderAdminMessages(query), '/admin/messages');
@@ -832,12 +860,37 @@
     return '<div class="field"><label>' + escapeHtml(label) + '</label><div class="image-editor"><img data-image-preview="' + escapeHtml(name) + '" src="' + escapeHtml(image) + '" alt="Image preview" /><div>' + control + '<label class="btn btn-secondary btn-sm image-upload">Upload image<input type="file" accept="image/*" data-image-upload data-target="' + escapeHtml(name) + '" hidden /></label><span class="field-hint">' + (gallery ? 'Paste one image URL per line, or upload to replace the first image.' : 'Paste a URL or choose an image from your device.') + '</span></div></div></div>';
   }
 
+  function renderAdminSettings() {
+    const site = content();
+    const settings = getStoreSettings();
+    const currencyOptions = Object.keys(CONFIG.currencies).map(function (code) {
+      const currency = CONFIG.currencies[code];
+      return '<option value="' + escapeHtml(code) + '" ' + (settings.currency === code ? 'selected' : '') + '>' + escapeHtml(code + ' — ' + currency.label) + '</option>';
+    }).join('');
+    return '<div class="admin-panel settings-panel">' +
+      '<div class="admin-panel-head"><div><h2>Store settings</h2><p class="small muted">Manage your public store profile and checkout preferences.</p></div><span class="badge badge-stock">Saved in this browser</span></div>' +
+      '<form data-form="settings">' +
+        '<h3>Store profile</h3>' +
+        '<div class="form-row"><div class="field"><label for="settings-brand">Brand name</label><input id="settings-brand" name="brandName" value="' + escapeHtml(site.brandName) + '" required /></div><div class="field"><label for="settings-tagline">Tagline</label><input id="settings-tagline" name="tagline" value="' + escapeHtml(site.tagline) + '" /></div></div>' +
+        '<div class="form-row"><div class="field"><label for="settings-email">Contact email</label><input id="settings-email" name="contactEmail" type="email" value="' + escapeHtml(site.contactEmail) + '" /></div><div class="field"><label for="settings-phone">Contact phone</label><input id="settings-phone" name="contactPhone" type="tel" value="' + escapeHtml(site.contactPhone) + '" /></div></div>' +
+        '<div class="field"><label for="settings-address">Address</label><textarea id="settings-address" name="contactAddress">' + escapeHtml(site.contactAddress) + '</textarea></div>' +
+        '<div class="field"><label for="settings-hours">Business hours</label><textarea id="settings-hours" name="businessHours">' + escapeHtml(site.businessHours) + '</textarea></div>' +
+        '<h3>Store preferences</h3>' +
+        '<div class="field"><label for="settings-currency">Display currency</label><select class="select" id="settings-currency" name="currency">' + currencyOptions + '</select><span class="field-hint">Used for prices and totals throughout the storefront and admin reports.</span></div>' +
+        '<h3>Checkout & shipping</h3>' +
+        '<div class="form-row"><div class="field"><label for="settings-tax">Tax rate (%)</label><input id="settings-tax" name="taxRate" type="number" min="0" max="100" step="0.01" value="' + escapeHtml(D.roundMoney(settings.taxRate * 100)) + '" required /><span class="field-hint">For example, enter 13 for 13%.</span></div><div class="field"><label for="settings-shipping">Shipping fee (NPR)</label><input id="settings-shipping" name="shippingFee" type="number" min="0" step="0.01" value="' + escapeHtml(settings.shippingFee) + '" required /></div></div>' +
+        '<div class="field"><label for="settings-threshold">Free shipping threshold (NPR)</label><input id="settings-threshold" name="freeShippingThreshold" type="number" min="0" step="0.01" value="' + escapeHtml(settings.freeShippingThreshold) + '" required /><span class="field-hint">Shipping is free when the discounted subtotal reaches this amount.</span></div>' +
+        '<div class="form-note">Monetary values use NPR. Changes apply to new carts and orders; existing orders keep their recorded totals.</div>' +
+        '<button class="btn btn-primary" type="submit">Save settings</button>' +
+      '</form></div>';
+  }
+
   function renderAdminContent() {
     const site = content();
     const categories = state.categories || [];
-    return '<div class="admin-panel"><div class="admin-panel-head"><div><h2>Website text & images</h2><p class="small muted">Changes appear on the public pages when you save.</p></div><span class="badge badge-stock">Editable content</span></div><form data-form="site-content"><div class="form-row"><div class="field"><label>Brand name</label><input name="brandName" value="' + escapeHtml(site.brandName) + '" required /></div><div class="field"><label>Tagline</label><input name="tagline" value="' + escapeHtml(site.tagline) + '" /></div></div><div class="field"><label>Announcement bar</label><input name="announcement" value="' + escapeHtml(site.announcement) + '" /></div><h3>Home page</h3><div class="form-row"><div class="field"><label>Eyebrow</label><input name="heroEyebrow" value="' + escapeHtml(site.heroEyebrow) + '" /></div><div class="field"><label>Headline</label><input name="heroTitle" value="' + escapeHtml(site.heroTitle) + '" required /></div></div><div class="field"><label>Intro text</label><textarea name="heroText">' + escapeHtml(site.heroText) + '</textarea></div>' + imageEditor('heroImage', 'Home hero image', site.heroImage) + '<h3>About page</h3><div class="field"><label>About headline</label><input name="aboutTitle" value="' + escapeHtml(site.aboutTitle) + '" required /></div><div class="field"><label>About text</label><textarea name="aboutText">' + escapeHtml(site.aboutText) + '</textarea></div>' + imageEditor('aboutImage', 'About page image', site.aboutImage) + '<h3>Newsletter</h3><div class="form-row"><div class="field"><label>Heading</label><input name="newsletterTitle" value="' + escapeHtml(site.newsletterTitle) + '" /></div><div class="field"><label>Text</label><input name="newsletterText" value="' + escapeHtml(site.newsletterText) + '" /></div></div><h3>Contact details</h3><div class="form-row"><div class="field"><label>Email</label><input name="contactEmail" type="email" value="' + escapeHtml(site.contactEmail) + '" /></div><div class="field"><label>Phone</label><input name="contactPhone" value="' + escapeHtml(site.contactPhone) + '" /></div></div><div class="field"><label>Address</label><textarea name="contactAddress">' + escapeHtml(site.contactAddress) + '</textarea></div><div class="field"><label>Business hours</label><textarea name="businessHours">' + escapeHtml(site.businessHours) + '</textarea></div><div class="form-row"><div class="field"><label>Contact page headline</label><input name="contactTitle" value="' + escapeHtml(site.contactTitle) + '" /></div><div class="field"><label>Contact sidebar heading</label><input name="contactSidebarTitle" value="' + escapeHtml(site.contactSidebarTitle) + '" /></div></div><div class="field"><label>Contact page intro</label><textarea name="contactText">' + escapeHtml(site.contactText) + '</textarea></div><div class="field"><label>Contact sidebar text</label><textarea name="contactSidebarText">' + escapeHtml(site.contactSidebarText) + '</textarea></div><button class="btn btn-primary" type="submit">Save website content</button></form></div>' +
+    return '<div class="admin-panel"><div class="admin-panel-head"><div><h2>Website text & images</h2><p class="small muted">Changes appear on the public pages when you save.</p></div><span class="badge badge-stock">Editable content</span></div><form data-form="site-content"><div class="field"><label>Announcement bar</label><input name="announcement" value="' + escapeHtml(site.announcement) + '" /></div><h3>Home page</h3><div class="form-row"><div class="field"><label>Eyebrow</label><input name="heroEyebrow" value="' + escapeHtml(site.heroEyebrow) + '" /></div><div class="field"><label>Headline</label><input name="heroTitle" value="' + escapeHtml(site.heroTitle) + '" required /></div></div><div class="field"><label>Intro text</label><textarea name="heroText">' + escapeHtml(site.heroText) + '</textarea></div>' + imageEditor('heroImage', 'Home hero image', site.heroImage) + '<h3>About page</h3><div class="field"><label>About headline</label><input name="aboutTitle" value="' + escapeHtml(site.aboutTitle) + '" required /></div><div class="field"><label>About text</label><textarea name="aboutText">' + escapeHtml(site.aboutText) + '</textarea></div>' + imageEditor('aboutImage', 'About page image', site.aboutImage) + '<h3>Newsletter</h3><div class="form-row"><div class="field"><label>Heading</label><input name="newsletterTitle" value="' + escapeHtml(site.newsletterTitle) + '" /></div><div class="field"><label>Text</label><input name="newsletterText" value="' + escapeHtml(site.newsletterText) + '" /></div></div><h3>Contact page</h3><div class="form-row"><div class="field"><label>Contact page headline</label><input name="contactTitle" value="' + escapeHtml(site.contactTitle) + '" /></div><div class="field"><label>Contact sidebar heading</label><input name="contactSidebarTitle" value="' + escapeHtml(site.contactSidebarTitle) + '" /></div></div><div class="field"><label>Contact page intro</label><textarea name="contactText">' + escapeHtml(site.contactText) + '</textarea></div><div class="field"><label>Contact sidebar text</label><textarea name="contactSidebarText">' + escapeHtml(site.contactSidebarText) + '</textarea></div><button class="btn btn-primary" type="submit">Save website content</button></form></div>' +
       '<div class="admin-panel"><div class="admin-panel-head"><h2>Categories</h2><button class="btn btn-primary btn-sm" type="button" data-action="new-category">' + icon('plus') + 'Add category</button></div><div class="order-table-wrap"><table class="data-table"><thead><tr><th>Image</th><th>Name</th><th>Description</th><th>Products</th><th>Actions</th></tr></thead><tbody>' + (categories.length ? categories.map(function (category) { return '<tr><td><img src="' + escapeHtml(category.image || 'assets/placeholder.svg') + '" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:6px" /></td><td><strong>' + escapeHtml(category.name) + '</strong></td><td>' + escapeHtml(category.description) + '</td><td>' + getCategoryCount(category.name) + '</td><td><div class="admin-table-actions"><button class="icon-btn" type="button" data-action="edit-category" data-id="' + category.id + '" aria-label="Edit category">' + icon('edit') + '</button><button class="icon-btn" type="button" data-action="delete-category" data-id="' + category.id + '" aria-label="Delete category">' + icon('trash') + '</button></div></td></tr>'; }).join('') : '<tr><td colspan="5" class="muted">No categories yet. Add one here or while creating a product.</td></tr>') + '</tbody></table></div></div>' +
-      '<div class="admin-panel"><div class="admin-panel-head"><div><h2>Content backup</h2><p class="small muted">Download your editable content and catalog, or import a previous backup. Customer orders and messages are not included.</p></div></div><div class="admin-actions"><button class="btn btn-secondary" type="button" data-action="export-content">' + icon('download') + 'Download JSON</button><label class="btn btn-secondary">Import JSON<input type="file" accept="application/json" data-import-content hidden /></label></div></div>';
+      '<div class="admin-panel"><div class="admin-panel-head"><div><h2>Content backup</h2><p class="small muted">Download your editable content, catalog, and settings, or import a previous backup. Customer orders and messages are not included.</p></div></div><div class="admin-actions"><button class="btn btn-secondary" type="button" data-action="export-content">' + icon('download') + 'Download JSON</button><label class="btn btn-secondary">Import JSON<input type="file" accept="application/json" data-import-content hidden /></label></div></div>';
   }
 
   function openCategoryModal(category) {
@@ -994,6 +1047,7 @@
   function exportContent() {
     const backup = {
       siteContent: content(),
+      settings: getStoreSettings(),
       categories: state.categories || [],
       products: state.products || [],
       coupons: state.coupons || []
@@ -1007,7 +1061,7 @@
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    toast('Content backup downloaded.');
+    toast('Content and settings backup downloaded.');
   }
 
   function exportOrdersCSV() {
@@ -1300,7 +1354,7 @@
       const paymentMethod = value('paymentMethod') || 'COD';
       const order = {
         id: 'order-' + trackingId, trackingId: trackingId, userId: user?.id || 'guest', username: user?.username || value('email'), email: value('email').toLowerCase(), status: 'PLACED', items: items,
-        subtotal: totals.subtotal, discount: totals.discount, shippingFee: totals.shippingFee, tax: totals.tax, total: totals.total,
+        subtotal: totals.subtotal, discount: totals.discount, shippingFee: totals.shippingFee, tax: totals.tax, taxRate: totals.taxRate, total: totals.total,
         couponCode: couponCheck.coupon ? couponCheck.coupon.code : null, paymentMethod: paymentMethod, paymentStatus: paymentMethod === 'COD' ? 'PENDING' : 'MOCK_PAID',
         shippingAddress: { fullName: value('fullName'), phone: value('phone'), street: value('street'), city: value('city'), state: value('state'), postalCode: value('postalCode'), country: value('country') },
         estimatedDelivery: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), createdAt: new Date().toISOString(),
@@ -1323,10 +1377,47 @@
       navigate('/admin/products' + (value('q') ? '?q=' + encodeURIComponent(value('q')) : ''));
     } else if (type === 'admin-order-search') {
       const params = new URLSearchParams(); if (value('q')) params.set('q', value('q')); if (value('status')) params.set('status', value('status')); navigate('/admin/orders' + (params.toString() ? '?' + params.toString() : ''));
+    } else if (type === 'settings') {
+      if (!hasAdminAccess()) { showFormError(form, 'Administrator access is required to change store settings.'); return; }
+      const taxPercent = Number(value('taxRate'));
+      const shippingFee = Number(value('shippingFee'));
+      const freeShippingThreshold = Number(value('freeShippingThreshold'));
+      const currency = value('currency');
+      if (!value('brandName')) { showFormError(form, 'Enter a brand name.'); return; }
+      if (!CONFIG.currencies[currency]) { showFormError(form, 'Choose a valid display currency.'); return; }
+      if (value('taxRate') === '' || !Number.isFinite(taxPercent) || taxPercent < 0 || taxPercent > 100 || value('shippingFee') === '' || !Number.isFinite(shippingFee) || shippingFee < 0 || value('freeShippingThreshold') === '' || !Number.isFinite(freeShippingThreshold) || freeShippingThreshold < 0) {
+        showFormError(form, 'Enter a tax rate from 0 to 100 and non-negative shipping amounts.');
+        return;
+      }
+      state.siteContent = {
+        ...content(),
+        brandName: value('brandName'),
+        tagline: value('tagline'),
+        contactEmail: value('contactEmail'),
+        contactPhone: value('contactPhone'),
+        contactAddress: value('contactAddress'),
+        businessHours: value('businessHours')
+      };
+      state.currency = currency;
+      state.settings = {
+        ...getStoreSettings(),
+        currency: currency,
+        taxRate: taxPercent / 100,
+        shippingFee: shippingFee,
+        freeShippingThreshold: freeShippingThreshold
+      };
+      saveState();
+      renderRoute(true);
+      toast('Store settings saved.');
     } else if (type === 'site-content') {
       state.siteContent = { ...content() };
-      ['brandName', 'tagline', 'announcement', 'heroEyebrow', 'heroTitle', 'heroText', 'heroImage', 'aboutTitle', 'aboutText', 'aboutImage', 'newsletterTitle', 'newsletterText', 'contactEmail', 'contactPhone', 'contactAddress', 'businessHours', 'contactTitle', 'contactText', 'contactSidebarTitle', 'contactSidebarText'].forEach(function (key) {
+      ['announcement', 'heroEyebrow', 'heroTitle', 'heroText', 'heroImage', 'aboutTitle', 'aboutText', 'aboutImage', 'newsletterTitle', 'newsletterText', 'contactTitle', 'contactText', 'contactSidebarTitle', 'contactSidebarText'].forEach(function (key) {
         state.siteContent[key] = value(key);
+      });
+      // Older backups and integrations may still submit profile fields here.
+      // Only update fields that are present; the Settings form owns them now.
+      ['brandName', 'tagline', 'contactEmail', 'contactPhone', 'contactAddress', 'businessHours'].forEach(function (key) {
+        if (data.get(key) !== null) state.siteContent[key] = value(key);
       });
       saveState();
       renderRoute(true);
@@ -1430,10 +1521,14 @@
           const backup = JSON.parse(reader.result);
           if (!backup || typeof backup !== 'object') throw new Error('Invalid backup');
           state.siteContent = { ...content(), ...(backup.siteContent || {}) };
+          if (backup.settings && typeof backup.settings === 'object') {
+            state.settings = normalizeSettings({ ...getStoreSettings(), ...backup.settings });
+            state.currency = state.settings.currency;
+          }
           if (Array.isArray(backup.categories)) state.categories = backup.categories;
           if (Array.isArray(backup.products)) state.products = backup.products.map(normalizeProduct);
           if (Array.isArray(backup.coupons)) state.coupons = backup.coupons;
-          saveState(); renderRoute(true); toast('Content backup imported.');
+          saveState(); renderRoute(true); toast('Content and settings backup imported.');
         } catch (error) { toast('That file is not a valid Ranisaiba content backup.', 'error'); }
         target.value = '';
       };
@@ -1441,7 +1536,10 @@
       return;
     }
     if (target.matches('[data-currency-select]')) {
-      state.currency = target.value; saveState(); renderRoute(true); toast('Prices and totals now shown in ' + state.currency + '.');
+      if (!CONFIG.currencies[target.value]) return;
+      state.currency = target.value;
+      state.settings = { ...getStoreSettings(), currency: state.currency };
+      saveState(); renderRoute(true); toast('Prices and totals now shown in ' + state.currency + '.');
     } else if (target.matches('[data-store-sort]')) {
       const filters = { ...(state.storeFilters || {}) }; filters.sort = target.value; navigateStoreFilters(filters);
     } else if (target.matches('[data-filter]')) {

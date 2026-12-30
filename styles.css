@@ -545,6 +545,9 @@ button.filter-option { width: 100%; padding: 0; text-align: left; background: tr
 .admin-panel { margin-bottom: 22px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; }
 .admin-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 17px; }
 .admin-panel-head h2, .admin-panel-head h3 { margin: 0; font-family: var(--font-sans); font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+.settings-panel form > h3 { margin: 26px 0 16px; font-family: var(--font-sans); font-size: 1rem; font-weight: 700; }
+.settings-panel form > h3:first-of-type { margin-top: 0; }
+.settings-panel .form-note { text-align: left; }
 .chart { display: flex; align-items: end; gap: 12px; height: 180px; padding: 15px 5px 0; }
 .chart-30 { gap: 6px; overflow-x: auto; }
 .chart-30 .chart-column { min-width: 22px; }

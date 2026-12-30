@@ -21,14 +21,14 @@ Then open `http://localhost:8000`. Serving `_site` rather than the repository ro
 
 1. Open `#/admin-setup` (or `#/login` when no administrator exists) and enter your name, username, email, and a password of your choice.
 2. Submit **Create admin account**. The new administrator is saved in this browser and you are taken to the admin panel. After that, the setup form is hidden and additional admin creation through this flow is blocked; use **Login** instead.
-3. Use **Site content** to edit the brand, announcement, home and about text, contact details, and images. Use **Products** and **Categories** to add your own catalog. Product galleries accept one image URL or uploaded data URL per line; uploading replaces the first image and keeps the remaining gallery entries.
+3. Use **Settings** to edit the brand name, tagline, contact details, display currency, tax rate, shipping fee, and free-shipping threshold. Use **Site content** for the announcement, home and about text, contact page text, images, and categories. Use **Products** to add your own catalog. Product galleries accept one image URL or uploaded data URL per line; uploading replaces the first image and keeps the remaining gallery entries.
 4. You can change the password later under **Account → Profile → Change password**.
 
 **First-admin setup warning:** while no administrator exists in a browser's saved state, `#/admin-setup` lets anyone with access to that page create an administrator in that browser. Once an admin exists, the form is hidden and submissions are rejected. For a shared or production site, use a secured backend instead of browser-local admin accounts.
 
 Public **Sign up** at `#/register` always creates a **CUSTOMER** account, even if a role value is supplied. Customer registration does not create an administrator.
 
-The account and edits are stored in this browser's local storage. This is a static-site limitation, not a shared multi-user database. Existing admin-created catalogs are preserved when the clothing demo catalog is introduced.
+The account, edits, and Settings values are stored in this browser's local storage. This is a static-site limitation, not a shared multi-user database. Existing admin-created catalogs are preserved when the clothing demo catalog is introduced.
 
 ## Publish free on GitHub Pages
 
@@ -44,8 +44,8 @@ The included `.github/workflows/pages.yml` copies only static site files into th
 
 GitHub Pages can serve files, but it cannot receive secure writes from a browser admin login. To share your edits with other visitors without paying for a backend:
 
-1. Sign in to admin and make your text, image, category, product, and coupon changes.
-2. Open **Admin → Site content → Content backup** and select **Download JSON**. The file is named `content.json`.
+1. Sign in to admin and make your text, image, category, product, coupon, and Settings changes.
+2. Open **Admin → Site content → Content backup** and select **Download JSON**. The file is named `content.json` and includes store Settings.
 3. Replace the repository's `content.json` with that downloaded file and push it to GitHub. The Pages workflow will deploy it.
 4. New visitors who do not have local store data will load the shared `content.json` automatically. Use **Import JSON** in another browser to apply a backup there.
 
@@ -53,14 +53,15 @@ This gives you a free, manual GitHub-publishing workflow. For automatic multi-us
 
 ## Dynamic pricing and currency
 
-All prices and store settings live in `data.js`:
+Default prices and commerce settings live in `data.js`:
 
 - `STORE_CONFIG.baseCurrency` sets the internal currency (NPR by default).
 - `STORE_CONFIG.currencies` contains display currency conversion rates and locales.
+- `DEFAULT_SETTINGS` provides the initial display currency, `taxRate`, `shippingFee`, and `freeShippingThreshold`.
 - Admin-created products contain numeric prices, compare-at prices, stock, variants, and variant price adjustments.
-- `taxRate`, `shippingFee`, and `freeShippingThreshold` drive cart and checkout calculations.
+- **Admin → Settings** saves browser-local overrides for the display currency, tax rate, shipping fee, and free-shipping threshold. These values drive cart and checkout calculations.
 
-The header currency selector converts prices throughout the catalog, cart, checkout, orders, and admin reports. Prices are not hardcoded in the HTML.
+The header currency selector and Settings page convert prices throughout the catalog, cart, checkout, orders, and admin reports. Prices are not hardcoded in the HTML. Settings changes affect new calculations; existing orders retain their recorded totals.
 
 ## Included features
 
@@ -72,7 +73,8 @@ The header currency selector converts prices throughout the catalog, cart, check
 - Multi-image product galleries with editable image URLs/uploads and image previews
 - Timestamped tracking timelines, admin order details/status notes, CSV order export, and 7/30-day revenue analytics
 - Admin overview, editable website text/images, product and category management, coupon editing with usage limits, message moderation with internal notes, contact rate limiting, and user role/suspension controls
-- JSON content backup/import for GitHub Pages sharing
+- Admin Settings for store profile, display currency, tax, shipping fee, and free-shipping threshold
+- JSON content and settings backup/import for GitHub Pages sharing
 - Mobile navigation, drawers, confirmation modals, empty states, and toast feedback
 
 ## Reset local data
