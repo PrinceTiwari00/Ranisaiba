@@ -1,6 +1,6 @@
 /* Store configuration and editable initial content for Ranisaiba.
- * The clothing catalog is editable demo data. One preprovisioned administrator is created;
- * public registrations are customers, and orders, messages, coupons, and reviews start empty.
+ * The clothing catalog is editable demo data. User accounts and admin setup are browser-local;
+ * orders, messages, coupons, and reviews start empty.
  * All monetary values are stored in STORE_CONFIG.baseCurrency.
  */
 (function () {
@@ -291,27 +291,6 @@
     return JSON.parse(JSON.stringify(value));
   }
 
-  /* A single local administrator. The temporary plaintext password is kept in
-   * the ignored .admin-credentials file; only its hash is stored here.
-   * Public registration never uses this role. */
-  const PROVISIONED_ADMIN = {
-    id: "u-admin",
-    username: "admin",
-    email: "admin@ranisaiba.local",
-    fullName: "Store Administrator",
-    phone: "",
-    role: "ADMIN",
-    isSuspended: false,
-    createdAt: "2026-01-01T00:00:00.000Z",
-    password: "",
-    passwordHash: "e86f78a8a3caf0b60d8e74e5942aa6d86dc150cd3c03338aef25b7d2d7e3acc7",
-    requiresPasswordSetup: false
-  };
-
-  function createProvisionedAdmin() {
-    return clone(PROVISIONED_ADMIN);
-  }
-
   function roundMoney(value) {
     return Math.round((value + Number.EPSILON) * 100) / 100;
   }
@@ -348,7 +327,7 @@
       version: 4,
       products: clone(CLOTHING_PRODUCTS),
       categories: clone(CLOTHING_CATEGORIES),
-      users: [createProvisionedAdmin()],
+      users: [],
       coupons: [],
       messages: [],
       reviews: [],
@@ -371,7 +350,6 @@
     DEFAULT_CONTENT: DEFAULT_CONTENT,
     CLOTHING_CATEGORIES: CLOTHING_CATEGORIES,
     CLOTHING_PRODUCTS: CLOTHING_PRODUCTS,
-    createProvisionedAdmin: createProvisionedAdmin,
     clone: clone,
     roundMoney: roundMoney,
     calculateTotals: calculateTotals,
