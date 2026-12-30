@@ -9,3 +9,4 @@ coverage
 _site/
 prisma/*.db
 prisma/*.db-journal
+.admin-credentials

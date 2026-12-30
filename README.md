@@ -2,24 +2,29 @@
 
 A responsive, dependency-free storefront and admin content manager that runs in the browser and deploys free with **GitHub Pages**. There is no build step, npm install, paid hosting, database, or external API required.
 
-The store includes **10 editable clothing demo products** across four categories, with original AI-generated demo photography that can be replaced from admin. Orders, messages, coupons, customer accounts, admin credentials, reviews, and testimonials start empty; no testimonials are seeded. Brand defaults and the clothing catalog can all be edited from admin.
+The store includes **10 editable clothing demo products** across four categories, with enhanced local product photography that can be replaced from admin. Demo prices for this collection range from **NPR 4,000 to NPR 5,000**. One administrator (`admin`) is provisioned with a generated temporary password. The plaintext credential is kept in the ignored `.admin-credentials` file in this workspace; only its hash is stored in `data.js`, and the credential file is not deployed. Public registration creates only **CUSTOMER** accounts. Orders, messages, coupons, additional customer accounts, reviews, and testimonials start empty. Brand defaults and the clothing catalog can all be edited from admin.
 
 ## Run locally
 
-From this folder, use any static file server:
+From this folder, create a public-only local serving directory and start a static file server:
 
 ```bash
-python3 -m http.server 8000
+mkdir -p _site
+cp index.html styles.css app.js data.js content.json _site/
+cp -R assets _site/
+python3 -m http.server 8000 --directory _site
 ```
 
-Then open `http://localhost:8000`. You can also open `index.html` directly in a modern browser, although a local server is recommended so `content.json` can be loaded.
+Then open `http://localhost:8000`. Serving `_site` rather than the repository root keeps `.admin-credentials` and other local files out of the web server. Re-run the copy commands after editing files. You can open `index.html` directly for storefront browsing, but admin login and new password storage require localhost or HTTPS.
 
-## Set up your admin account
+## Admin access
 
-1. Open `#/login` (or select **Login / Register**).
-2. On the first visit, choose **Set up your admin account** and create your own username, email, and strong password.
-3. You will be taken to **Admin → Site content**.
+1. In this workspace, read `.admin-credentials` for the generated username and temporary password. The file is ignored by Git and is not included in the Pages deployment.
+2. Open `#/login` and sign in as `admin` with that temporary password.
+3. Change the password under **Account → Profile → Change password** after your first login.
 4. Use **Site content** to edit the brand, announcement, home and about text, contact details, and images. Use **Products** and **Categories** to add your own catalog. Product galleries accept one image URL or uploaded data URL per line; uploading replaces the first image and keeps the remaining gallery entries.
+
+Public **Sign up** at `#/register` always creates a **CUSTOMER** account, even if a role value is supplied. The login form only authenticates existing accounts and cannot create an administrator.
 
 The account and edits are stored in this browser's local storage. This is a static-site limitation, not a shared multi-user database. Existing admin-created catalogs are preserved when the clothing demo catalog is introduced.
 
@@ -61,7 +66,7 @@ The header currency selector converts prices throughout the catalog, cart, check
 - Live search, category/price/stock/rating filters, sorting, and load more
 - Persistent cart and wishlist using `localStorage`
 - Variant selection, quantity limits, coupons, shipping threshold, tax, and dynamic totals
-- First-admin setup, registration/login, profile/address editing, order cancellation, and real customer review submission
+- Single provisioned admin with a hashed temporary credential, customer-only public registration, login, profile/address editing, order cancellation, and real customer review submission
 - Multi-image product galleries with editable image URLs/uploads and image previews
 - Timestamped tracking timelines, admin order details/status notes, CSV order export, and 7/30-day revenue analytics
 - Admin overview, editable website text/images, product and category management, coupon editing with usage limits, message moderation with internal notes, contact rate limiting, and user role/suspension controls
@@ -77,7 +82,7 @@ localStorage.removeItem('ranisaiba:store:v3');
 location.reload();
 ```
 
-To start again from the shared GitHub content, also remove or replace the local state after deployment.
+To start again from the shared GitHub content, also remove or replace the local state after deployment. A fresh local state recreates the provisioned admin; use the temporary credential in `.admin-credentials`.
 
 ## Production note
 

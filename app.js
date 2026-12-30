@@ -39,6 +39,12 @@
         merged.version = 4;
         merged.orders = (Array.isArray(saved.orders) ? saved.orders : initial.orders).map(normalizeOrder);
         merged.users = Array.isArray(saved.users) ? saved.users : initial.users;
+        // Older local states may predate the single provisioned administrator.
+        // Add it only when no administrator exists; never duplicate an admin.
+        const admin = merged.users.find(function (user) { return user.role === 'ADMIN'; });
+        if (!admin) merged.users.push(D.createProvisionedAdmin());
+        else if (admin.id === 'u-admin' && !admin.password && !admin.passwordHash) Object.assign(admin, D.createProvisionedAdmin());
+        else if (admin.id === 'u-admin' && admin.requiresPasswordSetup) admin.requiresPasswordSetup = false;
         merged.coupons = Array.isArray(saved.coupons) ? saved.coupons : initial.coupons;
         merged.messages = Array.isArray(saved.messages) ? saved.messages : initial.messages;
         merged.reviews = Array.isArray(saved.reviews) ? saved.reviews : initial.reviews;
@@ -88,7 +94,7 @@
 
   function loadSharedContent() {
     if (window.location.protocol === 'file:' || hasLocalState) return;
-    fetch('content.json', { cache: 'no-store' })
+    return fetch('content.json', { cache: 'no-store' })
       .then(function (response) { if (!response.ok) throw new Error('No shared content'); return response.json(); })
       .then(function (backup) {
         if (hasLocalState || !backup || typeof backup !== 'object' || !backup.siteContent) return;
@@ -219,6 +225,11 @@
     return state.users.find(function (user) { return user.id === state.user.id; }) || state.user;
   }
 
+  function hasAdminAccess() {
+    const user = getUser();
+    return Boolean(user && user.role === 'ADMIN' && !user.isSuspended && !user.requiresPasswordSetup && (user.password || user.passwordHash));
+  }
+
   function content() {
     return { ...D.DEFAULT_CONTENT, ...(state.siteContent || {}) };
   }
@@ -227,7 +238,34 @@
     if (!user) return null;
     const copy = { ...user };
     delete copy.password;
+    delete copy.passwordHash;
     return copy;
+  }
+
+  function hashPassword(password) {
+    const cryptoObject = window.crypto;
+    const Encoder = window.TextEncoder || (typeof TextEncoder !== 'undefined' ? TextEncoder : null);
+    if (!cryptoObject || !cryptoObject.subtle || !Encoder) return Promise.resolve(null);
+    return cryptoObject.subtle.digest('SHA-256', new Encoder().encode(password)).then(function (buffer) {
+      return Array.from(new Uint8Array(buffer)).map(function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+
+  async function verifyPassword(user, password) {
+    if (user.passwordHash) {
+      const hash = await hashPassword(password);
+      return { match: Boolean(hash && hash === user.passwordHash), unavailable: !hash };
+    }
+    return { match: Boolean(user.password) && user.password === password, unavailable: false };
+  }
+
+  async function makePasswordFields(password) {
+    try {
+      const hash = await hashPassword(password);
+      return hash ? { password: '', passwordHash: hash } : null;
+    } catch (error) {
+      return null;
+    }
   }
 
   function getProducts() { return state.products || []; }
@@ -493,7 +531,7 @@
     else if (path === '/checkout') { html = renderCheckout(); title = 'Checkout — Ranisaiba'; }
     else if (path.indexOf('/order-confirmation/') === 0) { html = renderOrderConfirmation(decodeURIComponent(path.slice('/order-confirmation/'.length))); title = 'Order confirmed — Ranisaiba'; }
     else if (path === '/login') { html = renderLogin(); title = 'Login — Ranisaiba'; }
-    else if (path === '/register') { html = renderRegister(); title = 'Create an account — Ranisaiba'; }
+    else if (path === '/register') { html = renderRegister(); title = 'Create a customer account — Ranisaiba'; }
     else if (path === '/account') { html = renderAccount(route.query); title = 'My account — Ranisaiba'; }
     else if (path === '/track-order') { html = renderTrackOrder(route.query); title = 'Track your order — Ranisaiba'; }
     else if (path === '/about') { html = renderAbout(); title = 'Our story — Ranisaiba'; }
@@ -586,7 +624,7 @@
     if (filters.max !== '') chips.push({ key: 'max', label: 'Max ' + formatMoney(baseAmount(filters.max)) });
     if (filters.inStock) chips.push({ key: 'inStock', label: 'In stock only' });
     if (filters.rating) chips.push({ key: 'rating', label: filters.rating + '+ stars' });
-    return '<section class="page-hero container"><div class="breadcrumbs"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Store</span></div><span class="eyebrow">The collection</span><h1>Find your everyday favorite.</h1><p>Useful, beautiful and made to be lived with. Explore our considered collection of home, kitchen and personal care pieces.</p></section>' +
+    return '<section class="page-hero container"><div class="breadcrumbs"><a href="#/">Home</a>' + icon('chevronRight') + '<span>Store</span></div><span class="eyebrow">The collection</span><h1>Find your everyday favorite.</h1><p>Useful, beautiful and made to be lived with. Explore our considered collection of clothing for everyday and festive wear.</p></section>' +
     '<div class="store-layout container"><aside class="filters" id="store-filters"><div class="filter-header"><h3>Filters</h3><button class="text-link" type="button" data-action="clear-filters">Clear all</button></div>' +
       '<div class="filter-group"><h4>Category</h4><button class="filter-option ' + (!filters.category ? 'active' : '') + '" type="button" data-action="set-category" data-category=""><span>All categories</span><span class="count">' + getProducts().filter(function (p) { return p.isActive !== false; }).length + '</span></button>' + categories.map(function (category) {
         return '<button class="filter-option ' + (filters.category === category.name ? 'active' : '') + '" type="button" data-action="set-category" data-category="' + escapeHtml(category.name) + '"><span>' + escapeHtml(category.name) + '</span><span class="count">' + getCategoryCount(category.name) + '</span></button>';
@@ -687,15 +725,11 @@
   function renderLogin() {
     const user = getUser();
     if (user) return '<div class="auth-page"><div class="auth-card"><div class="text-center">' + logo() + '<h1>You’re already signed in</h1><p>Welcome back, ' + escapeHtml(user.fullName || user.username) + '.</p><a class="btn btn-primary btn-full" href="#/account">Go to my account ' + icon('arrowRight') + '</a></div></div></div>';
-    const hasAdmin = state.users.some(function (entry) { return entry.role === 'ADMIN'; });
-    if (!hasAdmin) {
-      return '<div class="auth-page"><div class="auth-card">' + logo() + '<h1>Set up your admin account</h1><p>Create the first administrator account to manage your store’s text, images and products.</p><form data-form="admin-setup"><div class="field"><label for="setup-name">Full name</label><input id="setup-name" name="fullName" autocomplete="name" required /></div><div class="form-row"><div class="field"><label for="setup-username">Username</label><input id="setup-username" name="username" autocomplete="username" required /></div><div class="field"><label for="setup-email">Email</label><input id="setup-email" name="email" type="email" autocomplete="email" required /></div></div><div class="field"><label for="setup-password">Password</label><div class="password-wrap"><input id="setup-password" name="password" type="password" autocomplete="new-password" minlength="8" required data-password-input /><button class="icon-btn password-toggle" type="button" data-action="toggle-password" data-target="setup-password" aria-label="Show password">' + icon('eye') + '</button></div><div class="password-strength" data-password-strength><span></span><span></span><span></span><span></span></div></div><button class="btn btn-primary btn-full" type="submit">Create admin account ' + icon('arrowRight') + '</button></form><div class="form-note">This first account is saved in this browser. Use a strong, unique password.</div></div></div>';
-    }
-    return '<div class="auth-page"><div class="auth-card">' + logo() + '<h1>Welcome back</h1><p>Sign in to manage your account or store content.</p><form data-form="login"><div class="field"><label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" placeholder="Your username" required /></div><div class="field"><label for="login-password">Password</label><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required /><button class="icon-btn password-toggle" type="button" data-action="toggle-password" data-target="login-password" aria-label="Show password">' + icon('eye') + '</button></div></div><button class="btn btn-primary btn-full" type="submit">Sign in ' + icon('arrowRight') + '</button></form><p class="auth-switch">New to ' + escapeHtml(content().brandName) + '? <a href="#/register">Create an account</a></p><div class="form-note">Accounts and content are stored locally in this browser.</div></div></div>';
+    return '<div class="auth-page"><div class="auth-card">' + logo() + '<h1>Welcome back</h1><p>Sign in to your customer or administrator account.</p><form data-form="login"><div class="field"><label for="login-username">Username</label><input id="login-username" name="username" autocomplete="username" placeholder="Your username" required /></div><div class="field"><label for="login-password">Password</label><div class="password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required /><button class="icon-btn password-toggle" type="button" data-action="toggle-password" data-target="login-password" aria-label="Show password">' + icon('eye') + '</button></div></div><button class="btn btn-primary btn-full" type="submit">Sign in ' + icon('arrowRight') + '</button></form><p class="auth-switch">New to ' + escapeHtml(content().brandName) + '? <a href="#/register">Create a customer account</a></p><div class="form-note">Public sign-up creates customer accounts only. Administrator access is provisioned separately.</div></div></div>';
   }
 
   function renderRegister() {
-    return '<div class="auth-page"><div class="auth-card">' + logo() + '<h1>Create your account</h1><p>A few details and you’re ready to make yourself at home.</p><form data-form="register"><div class="field"><label for="register-name">Full name</label><input id="register-name" name="fullName" autocomplete="name" placeholder="Your full name" required /></div><div class="form-row"><div class="field"><label for="register-username">Username</label><input id="register-username" name="username" autocomplete="username" placeholder="Choose a username" required /></div><div class="field"><label for="register-email">Email</label><input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required /></div></div><div class="field"><label for="register-password">Password</label><div class="password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required data-password-input /><button class="icon-btn password-toggle" type="button" data-action="toggle-password" data-target="register-password" aria-label="Show password">' + icon('eye') + '</button></div><div class="password-strength" data-password-strength><span></span><span></span><span></span><span></span></div><span class="field-hint">Use 8+ characters with a number and a symbol.</span></div><button class="btn btn-primary btn-full" type="submit">Create account ' + icon('arrowRight') + '</button></form><p class="auth-switch">Already have an account? <a href="#/login">Sign in</a></p><div class="form-note">Accounts are stored locally in this browser.</div></div></div>';
+    return '<div class="auth-page"><div class="auth-card">' + logo() + '<h1>Create your customer account</h1><p>Create a customer account for shopping and order tracking. Administrator access is managed separately.</p><form data-form="register"><div class="field"><label for="register-name">Full name</label><input id="register-name" name="fullName" autocomplete="name" placeholder="Your full name" required /></div><div class="form-row"><div class="field"><label for="register-username">Username</label><input id="register-username" name="username" autocomplete="username" placeholder="Choose a username" required /></div><div class="field"><label for="register-email">Email</label><input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required /></div></div><div class="field"><label for="register-password">Password</label><div class="password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" minlength="8" required data-password-input /><button class="icon-btn password-toggle" type="button" data-action="toggle-password" data-target="register-password" aria-label="Show password">' + icon('eye') + '</button></div><div class="password-strength" data-password-strength><span></span><span></span><span></span><span></span></div><span class="field-hint">Use 8+ characters with a number and a symbol.</span></div><button class="btn btn-primary btn-full" type="submit">Create customer account ' + icon('arrowRight') + '</button></form><p class="auth-switch">Already have an account? <a href="#/login">Sign in</a></p><div class="form-note">Public sign-up always creates a CUSTOMER account. Accounts are stored locally in this browser.</div></div></div>';
   }
 
   function renderAccount(query) {
@@ -750,12 +784,12 @@
   }
 
   function adminDenied() {
-    return '<div class="container"><div class="admin-denied"><span class="eyebrow">Admin access</span><h1>This area is protected</h1><p>Sign in with an administrator account to manage your store. If this is the first visit, create the admin account from the login page.</p><a class="btn btn-primary" href="#/login">Go to login ' + icon('arrowRight') + '</a></div></div>';
+    return '<div class="container"><div class="admin-denied"><span class="eyebrow">Admin access</span><h1>This area is protected</h1><p>Sign in with the provisioned administrator account to manage your store. Public registration can only create customer accounts.</p><a class="btn btn-primary" href="#/login">Go to login ' + icon('arrowRight') + '</a></div></div>';
   }
 
   function adminLayout(content, active) {
     const user = getUser();
-    if (!user || user.role !== 'ADMIN' || user.isSuspended) return adminDenied();
+    if (!hasAdminAccess()) return adminDenied();
     const unread = state.messages.filter(function (message) { return message.status === 'UNREAD'; }).length;
     const links = [
       { path: '/admin', label: 'Overview', icon: 'dashboard' },
@@ -1137,13 +1171,23 @@
       case 'delete-message': openConfirm('delete-message', id, 'Delete message?', 'Permanently delete this contact message and its internal notes?'); break;
       case 'view-order': openOrderModal(id); break;
       case 'export-orders': exportOrdersCSV(); break;
-      case 'toggle-role': { const user = state.users.find(function (entry) { return entry.id === id; }); if (user) { if (user.id === getUser()?.id && user.role === 'ADMIN') { toast('You cannot demote your own admin account.', 'error'); break; } user.role = user.role === 'ADMIN' ? 'CUSTOMER' : 'ADMIN'; saveState(); renderRoute(true); toast('User role updated.'); } break; }
+      case 'toggle-role': {
+        if (!hasAdminAccess()) { toast('Administrator access required.', 'error'); break; }
+        const currentUser = getUser();
+        const user = state.users.find(function (entry) { return entry.id === id; });
+        if (user) {
+          if (user.id === currentUser.id && user.role === 'ADMIN') { toast('You cannot demote your own admin account.', 'error'); break; }
+          user.role = user.role === 'ADMIN' ? 'CUSTOMER' : 'ADMIN';
+          saveState(); renderRoute(true); toast('User role updated.');
+        }
+        break;
+      }
       case 'toggle-suspend': { const user = state.users.find(function (entry) { return entry.id === id; }); if (user) { if (user.id === getUser()?.id) { toast('You cannot suspend your own account.', 'error'); break; } user.isSuspended = !user.isSuspended; saveState(); renderRoute(true); toast('User status updated.'); } break; }
       default: break;
     }
   });
 
-  document.addEventListener('submit', function (event) {
+  document.addEventListener('submit', async function (event) {
     const form = event.target.closest('form[data-form]');
     if (!form) return;
     event.preventDefault();
@@ -1155,22 +1199,14 @@
       const email = value('email').toLowerCase();
       if (!state.newsletter.includes(email)) state.newsletter.push(email);
       saveState(); form.reset(); toast('You’re on the list. Welcome to Ranisaiba!');
-    } else if (type === 'admin-setup') {
-      if (state.users.some(function (user) { return user.role === 'ADMIN'; })) { showFormError(form, 'An administrator account already exists. Please sign in.'); return; }
-      const username = value('username').toLowerCase();
-      const email = value('email').toLowerCase();
-      if (value('password').length < 8) { showFormError(form, 'Choose a password with at least 8 characters.'); return; }
-      if (state.users.some(function (user) { return user.username.toLowerCase() === username || user.email.toLowerCase() === email; })) { showFormError(form, 'That username or email is already in use.'); return; }
-      const user = { id: 'u-' + Date.now(), username: username, email: email, fullName: value('fullName'), phone: '', role: 'ADMIN', isSuspended: false, createdAt: new Date().toISOString(), password: value('password') };
-      state.users.push(user);
-      state.user = publicUser(user);
-      saveState();
-      navigate('/admin/content');
-      toast('Admin account created. You can now edit your website.');
     } else if (type === 'login') {
       const username = value('username').toLowerCase();
-      const user = state.users.find(function (entry) { return entry.username.toLowerCase() === username && entry.password === value('password'); });
-      if (!user) { showFormError(form, 'Username or password is incorrect. Check your username and password.'); return; }
+      const user = state.users.find(function (entry) { return entry.username.toLowerCase() === username; });
+      if (!user || user.requiresPasswordSetup) { showFormError(form, 'Username or password is incorrect. Check your username and password.'); return; }
+      let verification;
+      try { verification = await verifyPassword(user, value('password')); }
+      catch (error) { verification = { match: false, unavailable: true }; }
+      if (!verification.match) { showFormError(form, verification.unavailable ? 'Secure password verification requires localhost or HTTPS.' : 'Username or password is incorrect. Check your username and password.'); return; }
       if (user.isSuspended) { showFormError(form, 'This account is suspended. Please contact support.'); return; }
       state.user = publicUser(user); saveState(); navigate('/account'); toast('Welcome back, ' + (user.fullName || user.username) + '!');
     } else if (type === 'register') {
@@ -1179,8 +1215,11 @@
       if (value('password').length < 8) { showFormError(form, 'Choose a password with at least 8 characters.'); return; }
       if (state.users.some(function (user) { return user.username.toLowerCase() === username; })) { showFormError(form, 'That username is already taken.'); return; }
       if (state.users.some(function (user) { return user.email.toLowerCase() === email; })) { showFormError(form, 'An account with that email already exists.'); return; }
-      const user = { id: 'u-' + Date.now(), username: username, email: email, fullName: value('fullName'), phone: '', role: 'CUSTOMER', isSuspended: false, createdAt: new Date().toISOString(), password: value('password') };
-      state.users.push(user); state.user = publicUser(user); saveState(); navigate('/account'); toast('Your account is ready. Welcome!');
+      // Public registration never accepts a role from the form; it is always CUSTOMER.
+      const passwordFields = await makePasswordFields(value('password'));
+      if (!passwordFields) { showFormError(form, 'Secure password storage requires localhost or HTTPS. Please use a secure local server.'); return; }
+      const user = { id: 'u-' + Date.now(), username: username, email: email, fullName: value('fullName'), phone: '', role: 'CUSTOMER', isSuspended: false, createdAt: new Date().toISOString(), ...passwordFields };
+      state.users.push(user); state.user = publicUser(user); saveState(); navigate('/account'); toast('Your customer account is ready. Welcome!');
     } else if (type === 'profile') {
       const user = getUser(); if (!user) return;
       const email = value('email').toLowerCase();
@@ -1190,7 +1229,11 @@
     } else if (type === 'password') {
       const user = getUser(); if (!user) return;
       if (value('password').length < 8) { showFormError(form, 'Your new password must be at least 8 characters.'); return; }
-      user.password = value('password'); saveState(); form.reset(); toast('Password updated.');
+      const passwordFields = await makePasswordFields(value('password'));
+      if (!passwordFields) { showFormError(form, 'Secure password storage requires localhost or HTTPS. Please use a secure local server.'); return; }
+      Object.assign(user, passwordFields);
+      user.requiresPasswordSetup = false;
+      saveState(); form.reset(); toast('Password updated.');
     } else if (type === 'address') {
       const user = getUser(); if (!user) return;
       user.address = { label: value('label') || 'Home', fullName: user.fullName, phone: user.phone || '', street: value('street'), city: value('city'), state: value('state'), postalCode: value('postalCode'), country: value('country') || 'Nepal', isDefault: true };
