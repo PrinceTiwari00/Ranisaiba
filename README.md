@@ -2,7 +2,7 @@
 
 A responsive, dependency-free storefront and admin content manager that runs in the browser and deploys free with **GitHub Pages**. There is no build step, npm install, paid hosting, database, or external API required.
 
-The store includes **10 editable clothing demo products** across four categories, with enhanced local product photography that can be replaced from admin. Demo prices for this collection range from **NPR 4,000 to NPR 5,000**. No administrator is provisioned in advance: open **Admin setup** at `#/admin-setup` to create an administrator and choose your own password. The password is hashed before it is saved in browser local storage. Public customer registration at `#/register` always creates **CUSTOMER** accounts. Orders, messages, coupons, additional customer accounts, reviews, and testimonials start empty. Brand defaults and the clothing catalog can all be edited from admin.
+The store includes **10 editable clothing demo products** across four categories, with enhanced local product photography that can be replaced from admin. Demo prices for this collection range from **NPR 4,000 to NPR 5,000**. No administrator is provisioned in advance: open **Admin setup** at `#/admin-setup` to create the first administrator and choose your own password. Once an administrator exists in the browser's saved state, setup becomes unavailable. The password is hashed before it is saved in browser local storage. Public customer registration at `#/register` always creates **CUSTOMER** accounts. Orders, messages, coupons, additional customer accounts, reviews, and testimonials start empty. Brand defaults and the clothing catalog can all be edited from admin.
 
 ## Run locally
 
@@ -20,11 +20,11 @@ Then open `http://localhost:8000`. Serving `_site` rather than the repository ro
 ## Admin access
 
 1. Open `#/admin-setup` (or `#/login` when no administrator exists) and enter your name, username, email, and a password of your choice.
-2. Submit **Create admin account**. The new administrator is saved in this browser and you are taken to the admin panel.
+2. Submit **Create admin account**. The new administrator is saved in this browser and you are taken to the admin panel. After that, the setup form is hidden and additional admin creation through this flow is blocked; use **Login** instead.
 3. Use **Site content** to edit the brand, announcement, home and about text, contact details, and images. Use **Products** and **Categories** to add your own catalog. Product galleries accept one image URL or uploaded data URL per line; uploading replaces the first image and keeps the remaining gallery entries.
 4. You can change the password later under **Account → Profile → Change password**.
 
-**Public setup warning:** `#/admin-setup` lets anyone with access to that page create an administrator in their own browser. For a shared or production site, use a secured backend instead of browser-local admin accounts.
+**First-admin setup warning:** while no administrator exists in a browser's saved state, `#/admin-setup` lets anyone with access to that page create an administrator in that browser. Once an admin exists, the form is hidden and submissions are rejected. For a shared or production site, use a secured backend instead of browser-local admin accounts.
 
 Public **Sign up** at `#/register` always creates a **CUSTOMER** account, even if a role value is supplied. Customer registration does not create an administrator.
 
@@ -68,7 +68,7 @@ The header currency selector converts prices throughout the catalog, cart, check
 - Live search, category/price/stock/rating filters, sorting, and load more
 - Persistent cart and wishlist using `localStorage`
 - Variant selection, quantity limits, coupons, shipping threshold, tax, and dynamic totals
-- Public admin setup with user-chosen, hashed passwords, customer-only public registration, login, profile/address editing, order cancellation, and real customer review submission
+- First-admin setup with user-chosen, hashed passwords, customer-only public registration, login, profile/address editing, order cancellation, and real customer review submission
 - Multi-image product galleries with editable image URLs/uploads and image previews
 - Timestamped tracking timelines, admin order details/status notes, CSV order export, and 7/30-day revenue analytics
 - Admin overview, editable website text/images, product and category management, coupon editing with usage limits, message moderation with internal notes, contact rate limiting, and user role/suspension controls
