@@ -2,7 +2,7 @@
 
 A responsive, dependency-free storefront and admin content manager that runs in the browser and deploys free with **GitHub Pages**. There is no build step, npm install, paid hosting, database, or external API required.
 
-The store includes **10 editable clothing demo products** across four categories, with original AI-generated demo photography that can be replaced from admin. One administrator (`admin`) is provisioned with a generated temporary password. The plaintext credential is kept in the ignored `.admin-credentials` file in this workspace; only its hash is stored in `data.js`, and the credential file is not deployed. Public registration creates only **CUSTOMER** accounts. Orders, messages, coupons, additional customer accounts, reviews, and testimonials start empty. Brand defaults and the clothing catalog can all be edited from admin.
+The store includes **10 editable clothing demo products** across four categories, with enhanced local product photography that can be replaced from admin. Demo prices for this collection range from **NPR 4,000 to NPR 5,000**. One administrator (`admin`) is provisioned with a generated temporary password. The plaintext credential is kept in the ignored `.admin-credentials` file in this workspace; only its hash is stored in `data.js`, and the credential file is not deployed. Public registration creates only **CUSTOMER** accounts. Orders, messages, coupons, additional customer accounts, reviews, and testimonials start empty. Brand defaults and the clothing catalog can all be edited from admin.
 
 ## Run locally
 
