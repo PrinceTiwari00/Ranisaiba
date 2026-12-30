@@ -1,0 +1,27 @@
+{
+  "siteContent": {
+    "brandName": "Ranisaiba",
+    "tagline": "Considered goods for everyday living",
+    "announcement": "Thoughtful goods for everyday living",
+    "heroEyebrow": "Welcome to Ranisaiba",
+    "heroTitle": "Good things, made for living.",
+    "heroText": "Your story starts here. Sign in to the admin panel to add your products, text and images.",
+    "heroImage": "assets/placeholder.svg",
+    "aboutTitle": "Our story",
+    "aboutText": "Share your brand story, mission and values here. You can edit this text from the admin panel.",
+    "aboutImage": "assets/placeholder.svg",
+    "newsletterTitle": "Stay in the know",
+    "newsletterText": "Sign up for updates from our team.",
+    "contactEmail": "",
+    "contactPhone": "",
+    "contactAddress": "",
+    "businessHours": "",
+    "contactTitle": "We’d love to hear from you.",
+    "contactText": "Questions about a product, an order or something else? Send us a note and our team will get back to you.",
+    "contactSidebarTitle": "Come say hello",
+    "contactSidebarText": "We’re a small team with a soft spot for good conversations."
+  },
+  "categories": [],
+  "products": [],
+  "coupons": []
+}
