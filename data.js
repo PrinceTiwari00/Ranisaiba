@@ -304,7 +304,7 @@
     isSuspended: false,
     createdAt: "2026-01-01T00:00:00.000Z",
     password: "",
-    passwordHash: "04fdfe5ecdcf22613156e31338cd2fe55abdb867589a88eb1a658d8e53d3024c",
+    passwordHash: "e86f78a8a3caf0b60d8e74e5942aa6d86dc150cd3c03338aef25b7d2d7e3acc7",
     requiresPasswordSetup: false
   };
 
